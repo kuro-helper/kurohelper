@@ -145,7 +145,7 @@ func MakeErrorComponentV2(errMsg string) []discordgo.MessageComponent {
 		},
 		discordgo.Separator{Divider: &divider},
 		discordgo.TextDisplay{
-			Content: "聯絡我們: https://discord.gg/6rkrm7tsXr",
+			Content: "聯絡我們: https://discord.gg/w6MXXWubpW",
 		},
 	}
 

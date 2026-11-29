@@ -362,10 +362,8 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		vndbData = fmt.Sprintf("%.1f/%d", vndbRating, vndbVotecount)
 	}
 
-	// 過濾圖片 - 使用 DMM 字段
-	imageURL := ""
+	imageURL := erogsGameImageURL(res.ID, res.DMM)
 	if strings.TrimSpace(res.DMM) != "" {
-		imageURL = erogs.MakeDMMImageURL(res.DMM)
 		// 檢查是否允許顯示圖片
 		if i.GuildID != "" {
 			// guild
@@ -377,15 +375,6 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 			if _, ok := store.GuildDiscordAllowList[discordID]; !ok {
 				imageURL = ""
 			}
-		}
-	} else {
-		game, err := kurohelperdb.GetGameByErogsID(kurohelperdb.Dbs, res.ID)
-		if err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				slog.Warn("讀取遊戲備援封面失敗", "erogsID", res.ID, "err", err)
-			}
-		} else {
-			imageURL = strings.TrimSpace(game.ImageURL)
 		}
 	}
 
@@ -506,6 +495,21 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 	utils.InteractionRespondEditComplex(s, i, components)
 }
 
+func erogsGameImageURL(erogsID int, dmm string) string {
+	if key := strings.TrimSpace(dmm); key != "" {
+		return erogs.MakeDMMImageURL(key)
+	}
+
+	game, err := kurohelperdb.GetGameByErogsID(kurohelperdb.Dbs, erogsID)
+	if err != nil {
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			slog.Warn("讀取遊戲備援封面失敗", "erogsID", erogsID, "err", err)
+		}
+		return ""
+	}
+	return strings.TrimSpace(game.ImageURL)
+}
+
 // 產生查詢遊戲列表的Components
 func buildSearchGameComponents(res []erogs.GameList, currentPage int, cacheID string, statusMap map[int]kurohelperdb.UserGameStatus, inWishMap map[int]struct{}) ([]discordgo.MessageComponent, error) {
 	if statusMap == nil {
@@ -550,10 +554,7 @@ func buildSearchGameComponents(res []erogs.GameList, currentPage int, cacheID st
 		}
 
 		// 處理圖片 URL
-		thumbnailURL := ""
-		if strings.TrimSpace(r.DMM) != "" {
-			thumbnailURL = erogs.MakeDMMImageURL(r.DMM)
-		}
+		thumbnailURL := erogsGameImageURL(r.ID, r.DMM)
 		if strings.TrimSpace(thumbnailURL) == "" {
 			thumbnailURL = commands.PlaceholderImageURL
 		}
