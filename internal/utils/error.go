@@ -26,7 +26,7 @@ func HandleError(err error, s *discordgo.Session, i *discordgo.InteractionCreate
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("找不到任何結果喔"), nil, true)
 	case errors.Is(err, kurohelpererror.ErrTimeWrongFormat):
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("日期格式錯誤，格式為YYYYMMDD"), nil, true)
-	case errors.Is(err, kurohelpererror.ErrDateExceedsTomorrow):
+	case errors.Is(err, kurohelperservice.ErrDateExceedsTomorrow):
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("日期格式錯誤，完成日期不得超過今日加一天"), nil, true)
 	case errors.Is(err, kurohelpererror.ErrPrivateGameData):
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("該使用者已開啟隱私遊戲資料，無法查看"), nil, true)
@@ -73,7 +73,7 @@ func HandleErrorV2(
 		errMsg = "找不到任何結果喔"
 	case errors.Is(err, kurohelpererror.ErrTimeWrongFormat):
 		errMsg = "日期格式錯誤，格式為YYYYMMDD"
-	case errors.Is(err, kurohelpererror.ErrDateExceedsTomorrow):
+	case errors.Is(err, kurohelperservice.ErrDateExceedsTomorrow):
 		errMsg = "日期格式錯誤，完成日期不得超過今日加一天"
 	case errors.Is(err, kurohelpererror.ErrPrivateGameData):
 		errMsg = "該使用者已開啟隱私遊戲資料，無法查看"
