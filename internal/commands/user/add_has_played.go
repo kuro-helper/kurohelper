@@ -4,17 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"regexp"
-	"strconv"
 	"strings"
 	"time"
-
-	"gorm.io/gorm"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/google/uuid"
 
-	"kurohelperservice"
 	kurohelperdb "kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
 
@@ -24,6 +19,7 @@ import (
 	"kurohelper/internal/executor"
 	"kurohelper/internal/store"
 	"kurohelper/internal/utils"
+	"kurohelperservice/usecase/usergame"
 )
 
 type AddHasPlayed struct{}
@@ -102,41 +98,7 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 		userID := utils.GetUserID(i)
 		userName := utils.GetUsername(i)
 		if strings.TrimSpace(userID) != "" && strings.TrimSpace(userName) != "" {
-			err := kurohelperdb.Dbs.Transaction(func(tx *gorm.DB) error {
-				// 1. 確保 User 存在
-				if err := kurohelperdb.EnsureDiscordUser(tx, userID, userName); err != nil {
-					return err
-				}
-				user, err := kurohelperdb.GetUserByDiscordID(tx, userID)
-				if err != nil {
-					return err
-				}
-
-				// 2. 確保 Brand 存在
-				// 新增欄位資料先用預設值
-				if _, err := kurohelperdb.EnsureBrandErogs(tx, res.BrandID, res.BrandName, false, 0); err != nil {
-					return err
-				}
-
-				// 3. 確保 Game 存在
-				image := erogs.MakeDMMImageURL(res.DMM)
-				if strings.TrimSpace(res.DMM) == "" {
-					image = ""
-				}
-				if _, err := kurohelperdb.EnsureGameErogs(tx, res.ID, res.Gamename, image, res.BrandID, res.Model); err != nil {
-					return err
-				}
-
-				// 4. 先確保有資料，再更新為已玩完成狀態
-				if err := kurohelperdb.EnsureUserGame(tx, user.ID, res.ID); err != nil {
-					return err
-				}
-				if err := kurohelperdb.UpdateUserGameFinished(tx, user.ID, res.ID, completeDate); err != nil {
-					return err
-				}
-
-				return nil // commit
-			})
+			err := usergame.AddHasPlayed(kurohelperdb.Dbs, usergame.DiscordUser{ID: userID, Name: userName}, *res, completeDate)
 			if err != nil {
 				utils.HandleError(err, s, i)
 				return
@@ -161,8 +123,6 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 			utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		}
 	} else {
-		var res *erogs.Game
-
 		keyword, err := utils.GetOptions(i, "keyword")
 		if err != nil {
 			utils.HandleError(err, s, i)
@@ -183,25 +143,15 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 				return
 			}
 
-			if t.After(time.Now().AddDate(0, 0, 1)) {
-				utils.HandleError(kurohelpererrors.ErrDateExceedsTomorrow, s, i)
+			if err := usergame.ValidateCompletionDate(&t, time.Now()); err != nil {
+				utils.HandleError(err, s, i)
 				return
 			}
 		}
 
-		idSearch, _ := regexp.MatchString(`^e\d+$`, keyword)
-		if idSearch {
-			num, _ := strconv.Atoi(keyword[1:])
-			res, err = erogs.SearchGameByID(num)
-		} else {
-			res, err = erogs.SearchGameByKeyword([]string{keyword, kurohelperservice.ZhTwToJp(keyword)})
-		}
+		res, err := usergame.FindGame(keyword)
 		if err != nil {
 			utils.HandleError(err, s, i)
-			return
-		}
-		if res == nil {
-			utils.HandleError(kurohelperservice.ErrSearchNoContent, s, i)
 			return
 		}
 
