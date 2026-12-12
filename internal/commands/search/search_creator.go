@@ -220,10 +220,7 @@ func buildSearchCreatorDetailComponents(res *erogs.Creator, currentPage int, pag
 		itemNum := start + idx + 1
 		itemContent := fmt.Sprintf("**%d. %s** ( %s )\n⭐ **%d** / 📊 **%d** / %s", itemNum, g.Gamename, shokushuStr, g.Median, g.CountAll, g.SellDay)
 
-		thumbnailURL := ""
-		if strings.TrimSpace(g.DMM) != "" {
-			thumbnailURL = erogs.MakeDMMImageURL(g.DMM)
-		}
+		thumbnailURL := erogsGameImageURL(g.ID, g.DMM)
 		if strings.TrimSpace(thumbnailURL) == "" {
 			thumbnailURL = commands.PlaceholderImageURL
 		}

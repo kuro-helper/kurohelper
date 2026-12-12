@@ -574,10 +574,7 @@ func buildSearchBrandErogsComponents(res *erogs.Brand, currentPage int, cacheID 
 		}
 		itemContent := fmt.Sprintf("**%d. %s%s**\n⭐**%d/%d** / 📊**%d** / 📅**%s** (%s)", itemNum, item.GameName, statusSuffix, item.Median, item.Stdev, item.Count2, item.SellDay, item.Model)
 
-		thumbnailURL := ""
-		if strings.TrimSpace(item.DMM) != "" {
-			thumbnailURL = erogs.MakeDMMImageURL(item.DMM)
-		}
+		thumbnailURL := erogsGameImageURL(item.ID, item.DMM)
 		if strings.TrimSpace(thumbnailURL) == "" {
 			thumbnailURL = commands.PlaceholderImageURL
 		}
