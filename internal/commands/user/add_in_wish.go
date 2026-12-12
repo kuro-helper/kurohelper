@@ -70,7 +70,7 @@ func (a *AddInWish) HandleComponent(s *discordgo.Session, i *discordgo.Interacti
 			utils.HandleError(err, s, i)
 			return
 		}
-		resValue := cacheValue.(erogs.Game)
+		resValue := cacheValue.(kurohelperdb.GameErogs)
 		res := &resValue
 
 		userID := utils.GetUserID(i)
@@ -92,7 +92,7 @@ func (a *AddInWish) HandleComponent(s *discordgo.Session, i *discordgo.Interacti
 				Color: 0x90B44B,
 			}
 			utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
-			slog.Info("加收藏成功", "使用者ID", userID, "遊戲ID", res.ID, "遊戲名稱", res.Gamename)
+			slog.Info("加收藏成功", "使用者ID", userID, "遊戲ID", res.ID, "遊戲名稱", res.Name)
 		} else { // 找不到使用者，此狀況應該會是Discord官方問題或是程式碼邏輯問題
 			embed := &discordgo.MessageEmbed{
 				Title: "找不到使用者！",
@@ -125,19 +125,30 @@ func (a *AddInWish) HandleComponent(s *discordgo.Session, i *discordgo.Interacti
 		}
 		actionsRow := utils.MakeActionsRow(messageComponent)
 
-		image := commands.GenerateImage(i, res.BannerUrl)
+		imageURL := res.Image
+		if imageURL == "" {
+			imageURL = res.GameImageURL
+		}
+		image := commands.GenerateImage(i, imageURL)
+		brandName := ""
+		if res.BrandErogs != nil {
+			brandName = res.BrandErogs.Name
+		}
+		category := res.Category
+		if strings.TrimSpace(category) == "" {
+			category = "未知"
+		}
 
 		embed := &discordgo.MessageEmbed{
 			Author: &discordgo.MessageEmbedAuthor{
-				Name: res.BrandName,
+				Name: brandName,
 			},
-			Title: fmt.Sprintf("**%s(%s)**", res.Gamename, res.SellDay),
-			URL:   res.Shoukai,
+			Title: fmt.Sprintf("**%s**", res.Name),
 			Color: 0x90B44B,
 			Fields: []*discordgo.MessageEmbedField{
 				{
 					Name:   "發行機種",
-					Value:  res.Model,
+					Value:  category,
 					Inline: false,
 				},
 				{
