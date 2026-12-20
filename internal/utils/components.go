@@ -3,8 +3,13 @@ package utils
 import (
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/bwmarrin/discordgo"
+)
+
+var (
+	ErrMakeChangePageComponentIndexZero = errors.New("utils: make change page component page index parameters can not be zero")
 )
 
 type SelectMenuItem struct {
@@ -12,16 +17,12 @@ type SelectMenuItem struct {
 	ID    string
 }
 
-var (
-	ErrMakeChangePageComponentIndexZero = errors.New("utils: make change page component page index parameters can not be zero")
-)
-
 func MakeSelectMenuComponent(gameData []SelectMenuItem, commandName, routeKey, cacheID, placeholder string) *discordgo.ActionsRow {
 	menuOptions := []discordgo.SelectMenuOption{}
 
 	for _, gd := range gameData {
 		menuOptions = append(menuOptions, discordgo.SelectMenuOption{
-			Label: gd.Title,
+			Label: normalizeSelectMenuLabel(gd.Title),
 			Value: gd.ID,
 		})
 	}
@@ -155,4 +156,13 @@ func MakeErrorComponentV2(errMsg string) []discordgo.MessageComponent {
 			Components:  containerComponents,
 		},
 	}
+}
+
+func normalizeSelectMenuLabel(label string) string {
+	const maxLabelLength = 100
+	label = strings.TrimSpace(label)
+	if label == "" {
+		return "未命名"
+	}
+	return TruncateRunes(label, maxLabelLength)
 }

@@ -4,9 +4,21 @@ import (
 	"os"
 	"strconv"
 	"time"
+	"unicode/utf8"
 
 	kurohelpererrors "kurohelper/internal/errors"
 )
+
+// TruncateRunes 依 Unicode 碼點截斷 UTF-8 字串，長度上限包含省略號。
+func TruncateRunes(s string, limit int) string {
+	if limit <= 0 {
+		return ""
+	}
+	if utf8.RuneCountInString(s) <= limit {
+		return s
+	}
+	return string([]rune(s)[:limit-1]) + "…"
+}
 
 // 取得env(轉型int版)
 func GetEnvInt(key string, def int) int {
