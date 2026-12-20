@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"unicode/utf8"
 
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
@@ -195,7 +194,7 @@ func buildAnnouncementListComponents(list []kurohelperdb.Announcement, currentPa
 		})
 
 		menuItems = append(menuItems, utils.SelectMenuItem{
-			Title: truncateRunes(fmt.Sprintf("[%s] %s", item.Category, item.Title), 100),
+			Title: fmt.Sprintf("[%s] %s", item.Category, item.Title),
 			ID:    strconv.Itoa(item.ID),
 		})
 	}
@@ -226,10 +225,7 @@ func buildAnnouncementListComponents(list []kurohelperdb.Announcement, currentPa
 }
 
 func buildAnnouncementDetailComponents(item kurohelperdb.Announcement, cacheID string) ([]discordgo.MessageComponent, error) {
-	content := strings.TrimSpace(item.Content)
-	if utf8.RuneCountInString(content) > 3500 {
-		content = string([]rune(content)[:3500]) + "…"
-	}
+	content := utils.TruncateRunes(strings.TrimSpace(item.Content), 3500)
 
 	fullContent := fmt.Sprintf("**分類**\n%s\n\n**發布日期**\n%s\n\n**內容**\n%s",
 		item.Category,
@@ -285,11 +281,4 @@ func optionalURL(s *string) string {
 		return ""
 	}
 	return strings.TrimSpace(*s)
-}
-
-func truncateRunes(s string, max int) string {
-	if utf8.RuneCountInString(s) <= max {
-		return s
-	}
-	return string([]rune(s)[:max-1]) + "…"
 }
