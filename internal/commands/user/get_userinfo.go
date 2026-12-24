@@ -1,7 +1,10 @@
 package user
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
+	"sort"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -12,14 +15,17 @@ import (
 	kurohelpererrors "kurohelper/internal/errors"
 	"kurohelper/internal/utils"
 
+	"kurohelperservice"
 	kurohelperdb "kurohelperservice/db"
+	"kurohelperservice/provider/erogs"
 )
 
 type UserInfo struct {
-	User            kurohelperdb.User
-	UserGames       []kurohelperdb.UserGame
-	BrandStatistics []kurohelperdb.BrandCount
-	Avatar          string
+	User              kurohelperdb.User
+	UserGames         []kurohelperdb.UserGame
+	BrandStatistics   []kurohelperdb.BrandCount
+	VoiceActorRanking string
+	Avatar            string
 }
 
 type GetUserinfo struct{}
@@ -85,6 +91,7 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 
 	var messageComponent []discordgo.MessageComponent
 	var user kurohelperdb.User
+	var voiceActorRanking string
 	var brandStatistics []kurohelperdb.BrandCount
 	var completedCount int
 	var wishCount int
@@ -111,7 +118,7 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 		filteredUserGames := filterDisplayUserGames(userInfo.UserGames)
 
 		for _, item := range filteredUserGames {
-			if item.Status == 1 {
+			if item.Status == kurohelperdb.UserGameStatusFinished {
 				completedCount++
 			}
 			if item.WishListMark {
@@ -120,13 +127,14 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 		}
 		user = userInfo.User
 		brandStatistics = userInfo.BrandStatistics
+		voiceActorRanking = userInfo.VoiceActorRanking
 		avatar = userInfo.Avatar
 
 		// 取得資料頁
 		pageIndex := pageCID.Value
 
 		var hasMore bool
-		userGames, tmpMore := commands.PaginationR(filteredUserGames, pageIndex, true)
+		pageGames, tmpMore := commands.PaginationR(filteredUserGames, pageIndex, true)
 		if tmpMore {
 			hasMore = true
 		}
@@ -165,7 +173,7 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 		}
 
 		startNo := pageIndex*10 + 1
-		for i, ug := range userGames {
+		for i, ug := range pageGames {
 			if i == 10 {
 				break
 			}
@@ -208,7 +216,7 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 		}
 		userGames = filterDisplayUserGames(userGames)
 		for _, item := range userGames {
-			if item.Status == 1 {
+			if item.Status == kurohelperdb.UserGameStatusFinished {
 				completedCount++
 			}
 			if item.WishListMark {
@@ -223,13 +231,16 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 			return
 		}
 
+		voiceActorRanking = loadVoiceActorRanking(userGames)
+
 		// 處理翻頁
 		if len(userGames) > 10 {
 			userInfo := UserInfo{
-				User:            user,
-				UserGames:       userGames,
-				BrandStatistics: brandStatistics,
-				Avatar:          avatarURL,
+				User:              user,
+				UserGames:         userGames,
+				BrandStatistics:   brandStatistics,
+				VoiceActorRanking: voiceActorRanking,
+				Avatar:            avatarURL,
 			}
 
 			idStr := uuid.New().String()
@@ -271,6 +282,9 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 		}
 	}
 
+	if len(listData) == 0 {
+		listData = append(listData, "**無資料**")
+	}
 	if len(listUserGames) == 0 {
 		listUserGames = append(listUserGames, "**無資料**")
 	}
@@ -300,6 +314,11 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 				Inline: false,
 			},
 			{
+				Name:   "接觸最多聲優",
+				Value:  voiceActorRanking,
+				Inline: false,
+			},
+			{
 				Name:   fmt.Sprintf("遊戲列表（✅ 已玩 %d / ❤️ 收藏 %d）", completedCount, wishCount),
 				Value:  strings.Join(listUserGames, "\n"),
 				Inline: false,
@@ -314,6 +333,68 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 	} else {
 		utils.EditEmbedRespond(s, i, embed, actionsRow)
 	}
+}
+
+func loadVoiceActorRanking(userGames []kurohelperdb.UserGame) string {
+	const noData = "**無資料**"
+	var gameIDs []int
+	for _, game := range userGames {
+		if game.Status == kurohelperdb.UserGameStatusFinished {
+			gameIDs = append(gameIDs, game.GameErogsID)
+		}
+	}
+	if len(gameIDs) == 0 {
+		return noData
+	}
+
+	creators, err := erogs.SearchCreatorListByGameIDs(gameIDs)
+	if err != nil {
+		if errors.Is(err, kurohelperservice.ErrSearchNoContent) {
+			return noData
+		}
+		slog.Warn("查詢已玩遊戲聲優失敗", "err", err)
+		return "暫時無法取得聲優資料"
+	}
+
+	const voiceActorShubetu = 5
+	type voiceActor struct {
+		id        int
+		name      string
+		gameCount int
+	}
+	var actors []voiceActor
+	for _, creator := range creators {
+		for _, role := range creator.Roles {
+			if role.Shubetu == voiceActorShubetu && role.GameCount > 0 {
+				actors = append(actors, voiceActor{creator.ID, creator.Name, role.GameCount})
+				break
+			}
+		}
+	}
+	if len(actors) == 0 {
+		return noData
+	}
+
+	sort.Slice(actors, func(i, j int) bool {
+		if actors[i].gameCount == actors[j].gameCount {
+			return actors[i].id < actors[j].id
+		}
+		return actors[i].gameCount > actors[j].gameCount
+	})
+
+	actors = actors[:min(5, len(actors))]
+	lines := make([]string, 0, len(actors))
+	for i, rank := 0, 1; i < len(actors); rank++ {
+		count := actors[i].gameCount
+		var names []string
+		for i < len(actors) && actors[i].gameCount == count {
+			actor := actors[i]
+			names = append(names, "**"+utils.TruncateRunes(actor.name, 80)+"**")
+			i++
+		}
+		lines = append(lines, fmt.Sprintf("🏆%d. %s（%d 款）", rank, strings.Join(names, " | "), count))
+	}
+	return strings.Join(lines, "\n")
 }
 
 func formatUserTitles(titles []kurohelperdb.Title) string {
