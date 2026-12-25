@@ -19,6 +19,9 @@ type CharacterData struct {
 
 const PlaceholderImageURL = "https://cdn.kurohelper.com/docs/neneGIF.gif"
 
+// GameFlagsLegend 說明 FormatGameFlags 顯示的遊玩狀態與願望清單符號。
+const GameFlagsLegend = "✅: 已完成 🎮: 遊玩中 ⏸️: 擱置 🗑️: 棄坑 ❤️: 願望清單"
+
 // 產生顯示圖片，會檢查白名單來判斷要不要顯示
 func GenerateImage(i *discordgo.InteractionCreate, url string) *discordgo.MessageEmbedImage {
 	var image *discordgo.MessageEmbedImage

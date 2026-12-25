@@ -14,6 +14,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"kurohelper/internal/cache"
+	"kurohelper/internal/commands"
 	"kurohelper/internal/utils"
 
 	"kurohelperservice"
@@ -76,15 +77,15 @@ func TestBuildUserInfoComponents(t *testing.T) {
 		WishCount:         5,
 	}
 	games := []db.UserGame{{
-		GameErogs: &db.GameErogs{Name: "測試遊戲"},
+		GameErogs: &db.GameErogs{Name: "測試遊戲", BrandErogs: &db.BrandErogs{Name: "甲"}, Image: "https://example.org/cover.jpg"},
 		Status:    db.UserGameStatusFinished, WishListMark: true, FinishedDate: &date,
 	}}
 	row := &discordgo.ActionsRow{Components: []discordgo.MessageComponent{
 		discordgo.Button{Label: "◀️", CustomID: "previous", Style: discordgo.PrimaryButton},
 	}}
 	first := buildUserInfoPage(info, games, 1)
-	if first.games != "1. **測試遊戲** **|** ✅ ❤️  ⏱️2026-01-02" {
-		t.Errorf("first game = %q", first.games)
+	if len(first.games) != 1 || first.games[0].text != "**1. 測試遊戲 | 甲**\n✅ ❤️\n完成日期：2026-01-02" {
+		t.Errorf("first game = %+v", first.games)
 	}
 	page := buildUserInfoPage(info, games, 11)
 	components := buildUserInfoComponents(page, row)
@@ -106,10 +107,18 @@ func TestBuildUserInfoComponents(t *testing.T) {
 		"### 稱號\n**玩家**",
 		"### 玩過最多（公司品牌）\n⭐⭐⭐⭐⭐ **甲 | 乙: (2)**",
 		"### 接觸最多聲優\n" + info.VoiceActorRanking,
-		"### 遊戲列表（✅ 已玩 7 / ❤️ 收藏 5）\n11. **測試遊戲** **|** ✅ ❤️  ⏱️2026-01-02",
+		"### 遊戲列表（✅ 已玩 7 / ❤️ 收藏 5）",
+		commands.GameFlagsLegend,
 	}
 	if !reflect.DeepEqual(fields, want) {
 		t.Errorf("fields = %q, want %q", fields, want)
+	}
+	section := container.Components[len(container.Components)-2].(discordgo.Section)
+	if got := section.Components[0].(discordgo.TextDisplay).Content; got != "**11. 測試遊戲 | 甲**\n✅ ❤️\n完成日期：2026-01-02" {
+		t.Errorf("unexpected game row %q", got)
+	}
+	if got := section.Accessory.(*discordgo.Thumbnail).Media.URL; got != games[0].GameErogs.Image {
+		t.Errorf("unexpected cover %q", got)
 	}
 	if container.Components[len(container.Components)-1] != row {
 		t.Error("missing navigation row")
@@ -118,11 +127,15 @@ func TestBuildUserInfoComponents(t *testing.T) {
 
 func TestEmptyUserInfoPage(t *testing.T) {
 	page := buildUserInfoPage(UserInfo{VoiceActorRanking: loadVoiceActorRanking(nil)}, nil, 1)
-	if page.titles != "**無稱號**" || page.brands != "**無資料**" || page.games != "**無資料**" || page.voiceActors != "**無資料**" {
+	if page.titles != "**無稱號**" || page.brands != "**無資料**" || len(page.games) != 0 || page.voiceActors != "**無資料**" {
 		t.Errorf("unexpected empty page: %+v", page)
 	}
 	components := buildUserInfoComponents(page, nil)
-	for _, component := range components[0].(discordgo.Container).Components {
+	content := components[0].(discordgo.Container).Components
+	if got := content[len(content)-1].(discordgo.TextDisplay).Content; got != "**無資料**" {
+		t.Errorf("unexpected empty list %q", got)
+	}
+	for _, component := range content {
 		if component == nil || component.Type() == discordgo.ActionsRowComponent {
 			t.Error("empty page must not include a navigation row")
 		}
@@ -131,13 +144,38 @@ func TestEmptyUserInfoPage(t *testing.T) {
 
 func TestUserInfoMissingGame(t *testing.T) {
 	game := db.UserGame{WishListMark: true}
-	if got := formatUserGameLine(11, &game); got != "11. **未知遊戲** **|** ❤️" {
+	if got := formatUserGameLine(11, &game); got != "**11. 未知遊戲**\n❤️\n完成日期：無" {
 		t.Errorf("missing game: got %q", got)
 	}
 }
 
+func TestUserGameZeroFinishedDate(t *testing.T) {
+	game := db.UserGame{GameErogs: &db.GameErogs{Name: "測試遊戲"}, Status: db.UserGameStatusFinished, FinishedDate: &time.Time{}}
+	if got := formatUserGameLine(158, &game); got != "**158. 測試遊戲**\n✅\n完成日期：無" {
+		t.Errorf("zero finished date: got %q", got)
+	}
+}
+
+func TestUserGameCoverURL(t *testing.T) {
+	const primary = "https://example.org/cover.jpg"
+	const fallback = "https://example.org/fallback.jpg"
+	for _, tc := range []struct {
+		game *db.GameErogs
+		want string
+	}{
+		{&db.GameErogs{Image: primary, GameImageURL: fallback}, primary},
+		{&db.GameErogs{Image: "invalid", GameImageURL: " " + fallback}, fallback},
+		{&db.GameErogs{}, commands.PlaceholderImageURL},
+		{nil, commands.PlaceholderImageURL},
+	} {
+		if got := userGameCoverURL(tc.game); got != tc.want {
+			t.Errorf("cover for %+v = %q, want %q", tc.game, got, tc.want)
+		}
+	}
+}
+
 func TestPaginateUserInfo(t *testing.T) {
-	games := make([]db.UserGame, 21)
+	games := make([]db.UserGame, 11)
 	for i := range games {
 		games[i].GameErogs = &db.GameErogs{Name: fmt.Sprintf("遊戲%d", i+1)}
 	}
@@ -149,16 +187,16 @@ func TestPaginateUserInfo(t *testing.T) {
 		targets [4]int
 	}{
 		{0, 1, 0, 0, "", [4]int{}},
-		{10, 1, 1, 10, "", [4]int{}},
-		{11, 1, 1, 10, "1/2", [4]int{0, 0, 2, 0}},
-		{11, 2, 11, 11, "2/2", [4]int{0, 1, 0, 0}},
-		{20, 2, 11, 20, "2/2", [4]int{0, 1, 0, 0}},
-		{21, 1, 1, 10, "1/3", [4]int{0, 0, 2, 3}},
-		{21, 2, 11, 20, "2/3", [4]int{0, 1, 3, 0}},
-		{21, 3, 21, 21, "3/3", [4]int{1, 2, 0, 0}},
-		{21, -1, 1, 10, "1/3", [4]int{0, 0, 2, 3}},
-		{21, 0, 1, 10, "1/3", [4]int{0, 0, 2, 3}},
-		{21, 4, 21, 21, "3/3", [4]int{1, 2, 0, 0}},
+		{5, 1, 1, 5, "", [4]int{}},
+		{6, 1, 1, 5, "1/2", [4]int{0, 0, 2, 0}},
+		{6, 2, 6, 6, "2/2", [4]int{0, 1, 0, 0}},
+		{10, 2, 6, 10, "2/2", [4]int{0, 1, 0, 0}},
+		{11, 1, 1, 5, "1/3", [4]int{0, 0, 2, 3}},
+		{11, 2, 6, 10, "2/3", [4]int{0, 1, 3, 0}},
+		{11, 3, 11, 11, "3/3", [4]int{1, 2, 0, 0}},
+		{11, -1, 1, 5, "1/3", [4]int{0, 0, 2, 3}},
+		{11, 0, 1, 5, "1/3", [4]int{0, 0, 2, 3}},
+		{11, 4, 11, 11, "3/3", [4]int{1, 2, 0, 0}},
 	} {
 		t.Run(fmt.Sprintf("%d_games_page_%d", tc.total, tc.page), func(t *testing.T) {
 			info := UserInfo{UserGames: games[:tc.total]}
@@ -166,16 +204,22 @@ func TestPaginateUserInfo(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			want := "**無資料**"
-			if tc.first > 0 {
-				var lines []string
-				for n := tc.first; n <= tc.last; n++ {
-					lines = append(lines, fmt.Sprintf("%d. **遊戲%d**", n, n))
-				}
-				want = strings.Join(lines, "\n")
+			var want []string
+			for n := tc.first; n > 0 && n <= tc.last; n++ {
+				want = append(want, fmt.Sprintf("**%d. 遊戲%d**\n完成日期：無", n, n))
 			}
-			if page.games != want {
-				t.Errorf("games = %q, want %q", page.games, want)
+			var got []string
+			content := buildUserInfoComponents(page, row)[0].(discordgo.Container).Components
+			for _, component := range content[1:] {
+				if section, ok := component.(discordgo.Section); ok {
+					got = append(got, section.Components[0].(discordgo.TextDisplay).Content)
+					if section.Accessory.(*discordgo.Thumbnail).Media.URL != commands.PlaceholderImageURL {
+						t.Error("expected fallback thumbnail")
+					}
+				}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("games = %q, want %q", got, want)
 			}
 			if tc.label == "" {
 				if row != nil {
@@ -221,7 +265,8 @@ func TestUserInfoComponentResponses(t *testing.T) {
 	for _, tc := range []struct {
 		cid, want string
 	}{
-		{"個人資料::profile:P:2", "11. **遊戲11**"},
+		{"個人資料::profile:P:2", "**6. 遊戲6**"},
+		{"個人資料::profile:P:3", "**11. 遊戲11**"},
 		{"個人資料::expired:P:2", "快取過期，請重新查詢"},
 		{"個人資料::profile:P:abc", "無效的操作，請重新查詢"},
 		{"個人資料::profile:S:1", "無效的操作，請重新查詢"},

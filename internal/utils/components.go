@@ -114,7 +114,7 @@ func MakeChangePageComponent(commandName, routeKey string, currentPage int, tota
 
 		if lastButton.CustomID == nextButton.CustomID {
 			lastButton.Disabled = true
-			lastButton.CustomID = MakePageCIDV2(commandName, routeKey, 99, cacheID, false)
+			lastButton.CustomID = MakePageCIDV2(commandName, routeKey, -2, cacheID, false)
 		}
 
 		return &discordgo.ActionsRow{

@@ -34,7 +34,7 @@ type GetUserinfo struct{}
 
 const (
 	userInfoCommandName  = "個人資料"
-	userInfoItemsPerPage = 10
+	userInfoItemsPerPage = 5
 )
 
 func (g *GetUserinfo) Definition() *discordgo.ApplicationCommand {
@@ -106,7 +106,12 @@ func resolveUserInfoPage(s *discordgo.Session, i *discordgo.InteractionCreate, c
 type userInfoPage struct {
 	title, createdAt, avatar    string
 	titles, brands, voiceActors string
-	gameHeader, games           string
+	gameHeader                  string
+	games                       []userInfoGame
+}
+
+type userInfoGame struct {
+	text, coverURL string
 }
 
 func paginateUserInfo(info UserInfo, currentPage int, cacheID string) (userInfoPage, *discordgo.ActionsRow, error) {
@@ -131,12 +136,12 @@ func paginateUserInfo(info UserInfo, currentPage int, cacheID string) (userInfoP
 }
 
 func buildUserInfoPage(info UserInfo, games []kurohelperdb.UserGame, startNo int) userInfoPage {
-	lines := make([]string, 0, len(games))
+	items := make([]userInfoGame, 0, len(games))
 	for idx := range games {
-		lines = append(lines, formatUserGameLine(startNo+idx, &games[idx]))
-	}
-	if len(lines) == 0 {
-		lines = append(lines, "**無資料**")
+		items = append(items, userInfoGame{
+			text:     formatUserGameLine(startNo+idx, &games[idx]),
+			coverURL: userGameCoverURL(games[idx].GameErogs),
+		})
 	}
 
 	return userInfoPage{
@@ -147,7 +152,7 @@ func buildUserInfoPage(info UserInfo, games []kurohelperdb.UserGame, startNo int
 		brands:      formatUserBrands(info.BrandStatistics),
 		voiceActors: info.VoiceActorRanking,
 		gameHeader:  fmt.Sprintf("遊戲列表（✅ 已玩 %d / ❤️ 收藏 %d）", info.CompletedCount, info.WishCount),
-		games:       strings.Join(lines, "\n"),
+		games:       items,
 	}
 }
 
@@ -166,7 +171,17 @@ func buildUserInfoComponents(page userInfoPage, actionsRow *discordgo.ActionsRow
 		discordgo.TextDisplay{Content: "### 玩過最多（公司品牌）\n" + page.brands},
 		discordgo.TextDisplay{Content: "### 接觸最多聲優\n" + page.voiceActors},
 		discordgo.Separator{Divider: &divider},
-		discordgo.TextDisplay{Content: "### " + page.gameHeader + "\n" + page.games},
+		discordgo.TextDisplay{Content: "### " + page.gameHeader},
+		discordgo.TextDisplay{Content: commands.GameFlagsLegend},
+	}
+	if len(page.games) == 0 {
+		content = append(content, discordgo.TextDisplay{Content: "**無資料**"})
+	}
+	for _, game := range page.games {
+		content = append(content, discordgo.Section{
+			Components: []discordgo.MessageComponent{discordgo.TextDisplay{Content: game.text}},
+			Accessory:  &discordgo.Thumbnail{Media: discordgo.UnfurledMediaItem{URL: game.coverURL}},
+		})
 	}
 	if actionsRow != nil {
 		content = append(content, actionsRow)
@@ -377,27 +392,38 @@ func formatUserTitles(titles []kurohelperdb.Title) string {
 	return strings.Join(lines, "\n")
 }
 
-func getUserGameRecordTime(ug *kurohelperdb.UserGame) string {
-	if ug.FinishedDate != nil {
-		return ug.FinishedDate.Local().Format("2006-01-02")
+func userGameCoverURL(game *kurohelperdb.GameErogs) string {
+	if game != nil {
+		for _, url := range []string{game.Image, game.GameImageURL} {
+			if kurohelperservice.IsValidURL(url) {
+				return strings.TrimSpace(url)
+			}
+		}
 	}
-	return ""
+	return commands.PlaceholderImageURL
 }
 
 func formatUserGameLine(index int, ug *kurohelperdb.UserGame) string {
-	flags := commands.FormatGameFlags(ug.Status, ug.WishListMark)
-	name := "未知遊戲"
-	if ug.GameErogs != nil && ug.GameErogs.Name != "" {
-		name = ug.GameErogs.Name
-	}
-	line := fmt.Sprintf("%d. **%s**", index, name)
-	if flags != "" {
-		line += " **|** " + flags
+	title := "未知遊戲"
+	if game := ug.GameErogs; game != nil {
+		if name := strings.TrimSpace(game.Name); name != "" {
+			title = name
+		}
+		if game.BrandErogs != nil {
+			if brand := strings.TrimSpace(game.BrandErogs.Name); brand != "" {
+				title += " | " + brand
+			}
+		}
 	}
 
-	t := getUserGameRecordTime(ug)
-	if t != "" {
-		line += "  ⏱️" + t
+	lines := []string{fmt.Sprintf("**%d. %s**", index, title)}
+	if flags := commands.FormatGameFlags(ug.Status, ug.WishListMark); flags != "" {
+		lines = append(lines, flags)
 	}
-	return line
+	finishedDate := "無"
+	if ug.FinishedDate != nil && !ug.FinishedDate.IsZero() {
+		finishedDate = ug.FinishedDate.Local().Format("2006-01-02")
+	}
+	lines = append(lines, "完成日期："+finishedDate)
+	return strings.Join(lines, "\n")
 }

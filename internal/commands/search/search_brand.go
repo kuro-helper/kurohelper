@@ -546,7 +546,7 @@ func buildSearchBrandErogsComponents(res *erogs.Brand, currentPage int, cacheID 
 	if linkLine != "" {
 		linkSection = linkLine + "\n"
 	}
-	headerContent := fmt.Sprintf("# %s\n%s遊戲筆數: **%d**\n✅: 已完成 🎮: 遊玩中 ⏸️: 擱置 🗑️: 棄坑 ❤️: 願望清單\n⭐: 批評空間分數(中位數/樣本差) 📊:投票人數 📅: 發售日期", brandTitle, linkSection, totalItems)
+	headerContent := fmt.Sprintf("# %s\n%s遊戲筆數: **%d**\n%s\n⭐: 批評空間分數(中位數/樣本差) 📊:投票人數 📅: 發售日期", brandTitle, linkSection, totalItems, commands.GameFlagsLegend)
 
 	divider := true
 	containerComponents := []discordgo.MessageComponent{
