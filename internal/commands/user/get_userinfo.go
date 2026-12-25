@@ -10,10 +10,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/google/uuid"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 
 	"kurohelperservice"
 	kurohelperdb "kurohelperservice/db"
@@ -56,7 +57,7 @@ func (g *GetUserinfo) Handler(s *discordgo.Session, i *discordgo.InteractionCrea
 	g.HandleComponent(s, i, nil)
 }
 
-func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	responseType := discordgo.InteractionResponseDeferredChannelMessageWithSource
 	if cid != nil {
 		responseType = discordgo.InteractionResponseDeferredMessageUpdate
@@ -68,13 +69,13 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 
 	page, actionsRow, err := resolveUserInfoPage(s, i, cid)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
-	utils.WebhookEditRespond(s, i, buildUserInfoComponents(page, actionsRow))
+	discord.WebhookEditRespond(s, i, buildUserInfoComponents(page, actionsRow))
 }
 
-func resolveUserInfoPage(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) (userInfoPage, *discordgo.ActionsRow, error) {
+func resolveUserInfoPage(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) (userInfoPage, *discordgo.ActionsRow, error) {
 	if cid == nil {
 		info, err := loadUserInfo(s, i)
 		if err != nil {
@@ -88,12 +89,12 @@ func resolveUserInfoPage(s *discordgo.Session, i *discordgo.InteractionCreate, c
 		return paginateUserInfo(info, 1, cacheID)
 	}
 
-	if cid.GetBehaviorID() != utils.PageBehavior {
-		return userInfoPage{}, nil, kurohelpererrors.ErrCIDBehaviorMismatch
+	if cid.GetBehaviorID() != discord.PageBehavior {
+		return userInfoPage{}, nil, kurohelper.ErrCIDBehaviorMismatch
 	}
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		return userInfoPage{}, nil, kurohelpererrors.ErrCIDBehaviorMismatch
+		return userInfoPage{}, nil, kurohelper.ErrCIDBehaviorMismatch
 	}
 	info, err := cachedUserInfo(pageCID.CacheID)
 	if err != nil {
@@ -131,7 +132,7 @@ func paginateUserInfo(info UserInfo, currentPage int, cacheID string) (userInfoP
 		return page, nil, nil
 	}
 
-	row, err := utils.MakeChangePageComponent(userInfoCommandName, "", currentPage, totalPages, cacheID)
+	row, err := discord.MakeChangePageComponent(userInfoCommandName, "", currentPage, totalPages, cacheID)
 	return page, row, err
 }
 
@@ -218,7 +219,7 @@ func formatUserBrands(brandStatistics []kurohelperdb.BrandCount) string {
 }
 
 func loadUserInfo(s *discordgo.Session, i *discordgo.InteractionCreate) (UserInfo, error) {
-	requesterID := utils.GetUserID(i)
+	requesterID := discord.GetUserID(i)
 	targetID, ok := selectedUserDiscordID(i)
 	if !ok {
 		targetID = requesterID
@@ -229,7 +230,7 @@ func loadUserInfo(s *discordgo.Session, i *discordgo.InteractionCreate) (UserInf
 		return UserInfo{}, err
 	}
 	if targetID != requesterID && user.PrivateGameData {
-		return UserInfo{}, kurohelpererrors.ErrPrivateGameData
+		return UserInfo{}, kurohelper.ErrPrivateGameData
 	}
 
 	games, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, targetID)
@@ -247,7 +248,7 @@ func loadUserInfo(s *discordgo.Session, i *discordgo.InteractionCreate) (UserInf
 
 	avatar := discordgo.EndpointDefaultUserAvatar(0)
 	if discordUser, err := s.User(targetID); err == nil {
-		avatar = utils.GetAvatarURL(discordUser)
+		avatar = discord.GetAvatarURL(discordUser)
 	}
 
 	displayGames, completed, wishes := summarizeUserGames(games)
@@ -364,7 +365,7 @@ func loadVoiceActorRanking(userGames []kurohelperdb.UserGame) string {
 		var names []string
 		for i < len(actors) && actors[i].gameCount == count {
 			actor := actors[i]
-			names = append(names, "**"+utils.TruncateRunes(actor.name, 80)+"**")
+			names = append(names, "**"+kurohelper.TruncateRunes(actor.name, 80)+"**")
 			i++
 		}
 		lines = append(lines, fmt.Sprintf("🏆%d. %s（%d 款）", rank, strings.Join(names, " | "), count))

@@ -14,7 +14,7 @@ import (
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
 	"kurohelper/internal/commands/user"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
 	"kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
 	"kurohelperservice/provider/vndb"
@@ -55,8 +55,8 @@ func TestCommandPagination(t *testing.T) {
 				}
 				transport := &pageTransport{}
 				session.Client.Transport = transport
-				id := utils.MakePageCIDV2(tc.command, tc.route, total-1, key, false)
-				cid, err := utils.ParseCIDV2(id)
+				id := discord.MakePageCIDV2(tc.command, tc.route, total-1, key, false)
+				cid, err := discord.ParseCIDV2(id)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -93,7 +93,7 @@ func TestCommandPagination(t *testing.T) {
 					t.Errorf("message has %d components", count)
 				}
 				for _, target := range []int{1, total - 2, total} {
-					if !seen[utils.MakePageCIDV2(tc.command, tc.route, target, key, false)] {
+					if !seen[discord.MakePageCIDV2(tc.command, tc.route, target, key, false)] {
 						t.Errorf("missing page %d for %s", target, id)
 					}
 				}

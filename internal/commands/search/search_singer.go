@@ -11,11 +11,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/google/uuid"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
-	"kurohelper/internal/utils"
 	"kurohelperservice"
 
 	"kurohelperservice/provider/erogs"
@@ -53,10 +53,10 @@ func (ss *SearchSinger) Handler(s *discordgo.Session, i *discordgo.InteractionCr
 	ss.HandleComponent(s, i, nil)
 }
 
-func (ss *SearchSinger) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (ss *SearchSinger) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
 		executor.SearchList(s, i, cache.ErogsSingerListStore, "erogs查詢歌手列表", func() ([]erogs.CreatorList, error) {
-			keyword, err := utils.GetOptions(i, "keyword")
+			keyword, err := discord.GetOptions(i, "keyword")
 			if err != nil {
 				return nil, err
 			}
@@ -65,55 +65,55 @@ func (ss *SearchSinger) HandleComponent(s *discordgo.Session, i *discordgo.Inter
 	} else {
 		routeKey, behaviorID := cid.GetRouteKey(), cid.GetBehaviorID()
 		switch {
-		case routeKey == searchSingerMusicSelectRouteKey && behaviorID == utils.SelectMenuBehavior:
+		case routeKey == searchSingerMusicSelectRouteKey && behaviorID == discord.SelectMenuBehavior:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchMusicWithSelectMenuCIDV2(s, i, cid, searchSingerCommandName, searchSingerDetailRouteKey)
-		case routeKey == searchSingerDetailRouteKey && behaviorID == utils.BackToHomeBehavior:
+		case routeKey == searchSingerDetailRouteKey && behaviorID == discord.BackToHomeBehavior:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsSingerStore, buildSearchSingerDetailComponents)
-		case behaviorID == utils.PageBehavior:
+		case behaviorID == discord.PageBehavior:
 			if routeKey == searchSingerDetailRouteKey {
 				erogsSearchSingerDetailWithCIDV2(s, i, cid)
 			} else {
 				erogsSearchSingerListWithCIDV2(s, i, cid)
 			}
-		case behaviorID == utils.DetailBtnBehavior:
+		case behaviorID == discord.DetailBtnBehavior:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchSingerWithSelectMenuCIDV2(s, i, cid)
-		case behaviorID == utils.BackToHomeBehavior:
+		case behaviorID == discord.BackToHomeBehavior:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsSingerListStore, buildSearchSingerListComponents)
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 		}
 	}
 }
 
-func erogsSearchSingerListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchSingerListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsSingerListStore, buildSearchSingerListComponents)
 }
 
-func erogsSearchSingerDetailWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchSingerDetailWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsSingerStore, buildSearchSingerDetailComponents)
 }
 
-func erogsSearchSingerWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchSingerWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	detailCID := cid.ToDetailBtnCIDV2()
 	singerKey := detailCID.Value
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -131,17 +131,17 @@ func erogsSearchSingerWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Int
 			cleanStr = strings.TrimPrefix(cleanStr, "e")
 			singerID, convErr := strconv.Atoi(cleanStr)
 			if convErr != nil {
-				utils.HandleErrorV2(convErr, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(convErr, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 			res, err = erogs.SearchSingerByKeyword(singerID)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 			cache.ErogsSingerStore.Set(singerKey, res)
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -151,10 +151,10 @@ func erogsSearchSingerWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Int
 
 	components, err := buildSearchSingerDetailComponents(res, 1, detailCacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 func buildSearchSingerDetailComponents(res *erogs.Singer, currentPage int, pageCacheID string) ([]discordgo.MessageComponent, error) {
@@ -211,7 +211,7 @@ func buildSearchSingerDetailComponents(res *erogs.Singer, currentPage int, pageC
 		discordgo.Separator{Divider: &divider},
 	}
 
-	musicMenuItems := make([]utils.SelectMenuItem, 0, len(paged))
+	musicMenuItems := make([]discord.SelectMenuItem, 0, len(paged))
 	for idx, m := range paged {
 		itemNum := start + idx + 1
 		releaseDisplay := m.ReleaseDate
@@ -241,19 +241,19 @@ func buildSearchSingerDetailComponents(res *erogs.Singer, currentPage int, pageC
 				},
 			},
 		})
-		musicMenuItems = append(musicMenuItems, utils.SelectMenuItem{
+		musicMenuItems = append(musicMenuItems, discord.SelectMenuItem{
 			Title: m.MusicName + " (" + releaseDisplay + ")",
 			ID:    "e" + strconv.Itoa(m.MusicID),
 		})
 	}
 
 	if len(musicMenuItems) > 0 {
-		selectMenuComponents := utils.MakeSelectMenuComponent(musicMenuItems, searchSingerCommandName, searchSingerMusicSelectRouteKey, pageCacheID, "選擇音樂查看詳細")
+		selectMenuComponents := discord.MakeSelectMenuComponent(musicMenuItems, searchSingerCommandName, searchSingerMusicSelectRouteKey, pageCacheID, "選擇音樂查看詳細")
 		containerComponents = append(containerComponents, discordgo.Separator{Divider: &divider}, selectMenuComponents)
 	}
 
 	if totalItems > searchSingerDetailItemsPerPage {
-		pageComponents, err := utils.MakeChangePageComponent(searchSingerCommandName, searchSingerDetailRouteKey, currentPage, totalPages, pageCacheID)
+		pageComponents, err := discord.MakeChangePageComponent(searchSingerCommandName, searchSingerDetailRouteKey, currentPage, totalPages, pageCacheID)
 		if err != nil {
 			return nil, err
 		}
@@ -301,12 +301,12 @@ func buildSearchSingerListComponents(res []erogs.CreatorList, currentPage int, c
 			Accessory: discordgo.Button{
 				Label:    "查看詳情",
 				Style:    discordgo.PrimaryButton,
-				CustomID: utils.MakeDetailBtnCIDV2(searchSingerCommandName, searchSingerListRouteKey, cacheID, "e"+strconv.Itoa(r.ID)),
+				CustomID: discord.MakeDetailBtnCIDV2(searchSingerCommandName, searchSingerListRouteKey, cacheID, "e"+strconv.Itoa(r.ID)),
 			},
 		})
 	}
 
-	pageComponents, err := utils.MakeChangePageComponent(searchSingerCommandName, searchSingerListRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchSingerCommandName, searchSingerListRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}

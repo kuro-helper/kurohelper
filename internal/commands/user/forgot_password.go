@@ -11,9 +11,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 
 	kurohelperdb "kurohelperservice/db"
 )
@@ -73,14 +74,14 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 		},
 	})
 
-	password, err := utils.GetOptions(i, "password")
+	password, err := discord.GetOptions(i, "password")
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
-	passwordConfirm, err := utils.GetOptions(i, "password_confirm")
+	passwordConfirm, err := discord.GetOptions(i, "password_confirm")
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -90,7 +91,7 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 			Color:       0xcc543a,
 			Description: msg,
 		}
-		utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+		discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		return
 	}
 	if password != passwordConfirm {
@@ -99,14 +100,14 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 			Color:       0xcc543a,
 			Description: "密碼與確認密碼不一致。",
 		}
-		utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+		discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		return
 	}
 
-	discordID := utils.GetUserID(i)
+	discordID := discord.GetUserID(i)
 	user, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, discordID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -117,17 +118,17 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 			Color:       0xcc543a,
 			Description: "尚未註冊網站版帳號，要註冊帳號請使用「註冊帳號」指令",
 		}
-		utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+		discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		return
 	}
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -142,10 +143,10 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 		discordgo.Button{
 			Label:    "✅",
 			Style:    discordgo.PrimaryButton,
-			CustomID: utils.MakeUserDataOperationCIDV2(forgotPasswordCommandName, cacheID, user.ID),
+			CustomID: discord.MakeUserDataOperationCIDV2(forgotPasswordCommandName, cacheID, user.ID),
 		},
 	}
-	actionsRow := utils.MakeActionsRow(messageComponent)
+	actionsRow := discord.MakeActionsRow(messageComponent)
 
 	embed := &discordgo.MessageEmbed{
 		Title: "確認重設密碼",
@@ -158,10 +159,10 @@ func (f *ForgotPassword) Handler(s *discordgo.Session, i *discordgo.InteractionC
 			},
 		},
 	}
-	utils.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
+	discord.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
 }
 
-func (f *ForgotPassword) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (f *ForgotPassword) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{
@@ -170,38 +171,38 @@ func (f *ForgotPassword) HandleComponent(s *discordgo.Session, i *discordgo.Inte
 	})
 
 	if cid == nil {
-		utils.HandleError(gorm.ErrRecordNotFound, s, i)
+		executor.HandleError(gorm.ErrRecordNotFound, s, i)
 		return
 	}
 
-	userID := utils.GetUserID(i)
-	if cid.GetBehaviorID() != utils.UserDataOperationBehavior {
-		utils.HandleError(kurohelpererrors.ErrCIDBehaviorMismatch, s, i)
+	userID := discord.GetUserID(i)
+	if cid.GetBehaviorID() != discord.UserDataOperationBehavior {
+		executor.HandleError(kurohelper.ErrCIDBehaviorMismatch, s, i)
 		return
 	}
 	userDataCID, err := cid.ToUserDataOperationCIDV2()
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	cacheValue, err := cache.UserInfoCache.Get(userDataCID.CacheID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 	cacheData, ok := cacheValue.(forgotPasswordCacheData)
 	if !ok {
-		utils.HandleError(fmt.Errorf("forgot password cache data type mismatch"), s, i)
+		executor.HandleError(fmt.Errorf("forgot password cache data type mismatch"), s, i)
 		return
 	}
 	if cacheData.OwnerDiscordID != userID {
-		utils.HandleError(fmt.Errorf("only the original user can confirm this password reset"), s, i)
+		executor.HandleError(fmt.Errorf("only the original user can confirm this password reset"), s, i)
 		return
 	}
 
 	if err := kurohelperdb.UpdateUserAuthPassword(kurohelperdb.Dbs, cacheData.UserID, cacheData.HashedPassword); err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -210,6 +211,6 @@ func (f *ForgotPassword) HandleComponent(s *discordgo.Session, i *discordgo.Inte
 		Color:       0x7BA23F,
 		Description: "網站帳號密碼已更新，請使用新密碼登入(暫時不會全站登出，請手動登出)",
 	}
-	utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+	discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 	slog.Info("忘記密碼重設成功", "使用者ID", userID, "userID", cacheData.UserID)
 }

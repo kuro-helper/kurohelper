@@ -11,12 +11,12 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	"kurohelperservice"
 	"kurohelperservice/provider/bangumi"
 	"kurohelperservice/provider/vndb"
@@ -70,11 +70,11 @@ func (sc *SearchCharacter) Handler(s *discordgo.Session, i *discordgo.Interactio
 	sc.HandleComponent(s, i, nil)
 }
 
-func (sc *SearchCharacter) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (sc *SearchCharacter) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
-		optDB, err := utils.GetOptions(i, "查詢資料庫選項")
-		if err != nil && errors.Is(err, kurohelperrerrors.ErrOptionTranslateFail) {
-			utils.HandleError(err, s, i)
+		optDB, err := discord.GetOptions(i, "查詢資料庫選項")
+		if err != nil && errors.Is(err, kurohelper.ErrOptionTranslateFail) {
+			executor.HandleError(err, s, i)
 			return
 		}
 		switch optDB {
@@ -89,24 +89,24 @@ func (sc *SearchCharacter) HandleComponent(s *discordgo.Session, i *discordgo.In
 	} else {
 		// 選擇不同行為的進入點
 		switch (switchMode{cid.GetRouteKey(), cid.GetBehaviorID()}) {
-		case switchMode{searchCharacterVNDBRouteKey, utils.PageBehavior}:
+		case switchMode{searchCharacterVNDBRouteKey, discord.PageBehavior}:
 			vndbSearchCharacterWithCIDV2(s, i, cid)
-		case switchMode{searchCharacterVNDBRouteKey, utils.SelectMenuBehavior}:
+		case switchMode{searchCharacterVNDBRouteKey, discord.SelectMenuBehavior}:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			vndbSearchCharacterWithSelectMenuCIDV2(s, i, cid)
-		case switchMode{searchCharacterVNDBRouteKey, utils.BackToHomeBehavior}:
+		case switchMode{searchCharacterVNDBRouteKey, discord.BackToHomeBehavior}:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.VndbCharacterListStore, buildSearchCharacterComponents)
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 		}
 	}
 }
 
 func vndbSearchCharacterV2(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	executor.SearchList(s, i, cache.VndbCharacterListStore, "vndb查詢角色列表", func() ([]vndb.CharacterSearchResponse, error) {
-		keyword, err := utils.GetOptions(i, "keyword")
+		keyword, err := discord.GetOptions(i, "keyword")
 		if err != nil {
 			return nil, err
 		}
@@ -134,7 +134,7 @@ func buildSearchCharacterComponents(res []vndb.CharacterSearchResponse, currentP
 		discordgo.Separator{Divider: &divider},
 	}
 
-	menuItems := make([]utils.SelectMenuItem, 0, len(page))
+	menuItems := make([]discord.SelectMenuItem, 0, len(page))
 
 	for idx, r := range page {
 		nameData := r.Name
@@ -187,17 +187,17 @@ func buildSearchCharacterComponents(res []vndb.CharacterSearchResponse, currentP
 			},
 		})
 
-		menuItems = append(menuItems, utils.SelectMenuItem{Title: nameData, ID: r.ID})
+		menuItems = append(menuItems, discord.SelectMenuItem{Title: nameData, ID: r.ID})
 	}
 
-	pageComponents, err := utils.MakeChangePageComponent(searchCharacterCommandName, searchCharacterVNDBRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchCharacterCommandName, searchCharacterVNDBRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}
 
 	containerComponents = append(containerComponents,
 		discordgo.Separator{Divider: &divider},
-		utils.MakeSelectMenuComponent(menuItems, searchCharacterCommandName, searchCharacterVNDBRouteKey, cacheID, "選擇角色查看詳情"),
+		discord.MakeSelectMenuComponent(menuItems, searchCharacterCommandName, searchCharacterVNDBRouteKey, cacheID, "選擇角色查看詳情"),
 		pageComponents,
 	)
 
@@ -210,25 +210,25 @@ func buildSearchCharacterComponents(res []vndb.CharacterSearchResponse, currentP
 	}, nil
 }
 
-func vndbSearchCharacterWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func vndbSearchCharacterWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.VndbCharacterListStore, buildSearchCharacterComponents)
 }
 
 // 查詢單一 VNDB 角色資料(有CID版本，從選單選擇)
-func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
-	if cid.GetBehaviorID() != utils.SelectMenuBehavior {
-		utils.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, utils.InteractionRespondEditComplex)
+func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
+	if cid.GetBehaviorID() != discord.SelectMenuBehavior {
+		executor.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	selectMenuCID := cid.ToSelectMenuCIDV2()
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -245,12 +245,12 @@ func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.I
 			slog.Info("vndb查詢角色ID", "charID", selectMenuCID.Value)
 			res, err = vndb.GetCharacterByID(selectMenuCID.Value)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 			cache.VndbCharacterStore.Set(selectMenuCID.Value, res)
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -360,7 +360,7 @@ func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.I
 	}
 
 	thumbnailURL := strings.TrimSpace(res.Image.URL)
-	userID := utils.GetUserID(i)
+	userID := discord.GetUserID(i)
 	if thumbnailURL != "" {
 		if i.GuildID != "" {
 			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
@@ -390,7 +390,7 @@ func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.I
 		section,
 		discordgo.Separator{Divider: &divider},
 	}
-	containerComponents = append(containerComponents, utils.MakeBackToHomeComponent(searchCharacterCommandName, searchCharacterVNDBRouteKey, selectMenuCID.CacheID))
+	containerComponents = append(containerComponents, discord.MakeBackToHomeComponent(searchCharacterCommandName, searchCharacterVNDBRouteKey, selectMenuCID.CacheID))
 
 	components := []discordgo.MessageComponent{
 		discordgo.Container{
@@ -399,14 +399,14 @@ func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.I
 		},
 	}
 
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 // Bangumi查詢角色處理
 func bangumiSearchCharacter(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	keyword, err := utils.GetOptions(i, "keyword")
+	keyword, err := discord.GetOptions(i, "keyword")
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondV2)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondV2)
 		return
 	}
 
@@ -420,7 +420,7 @@ func bangumiSearchCharacter(s *discordgo.Session, i *discordgo.InteractionCreate
 	} else {
 		res, err = bangumi.GetCharacterByFuzzy(keyword)
 		if err != nil {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondV2)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondV2)
 			return
 		}
 		slog.Info("Bangumi查詢角色", "keyword", keyword, "guildID", i.GuildID)
@@ -497,7 +497,7 @@ func bangumiSearchCharacter(s *discordgo.Session, i *discordgo.InteractionCreate
 		},
 	}
 	thumbnailURL := strings.TrimSpace(res.Image)
-	userID := utils.GetUserID(i)
+	userID := discord.GetUserID(i)
 	if thumbnailURL != "" {
 		if i.GuildID != "" {
 			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
@@ -528,5 +528,5 @@ func bangumiSearchCharacter(s *discordgo.Session, i *discordgo.InteractionCreate
 			},
 		},
 	}
-	utils.InteractionRespondV2(s, i, components)
+	discord.InteractionRespondV2(s, i, components)
 }

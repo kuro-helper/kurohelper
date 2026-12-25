@@ -8,7 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 
 	kurohelperdb "kurohelperservice/db"
 
@@ -62,17 +63,17 @@ func (c *CheckIn) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		discordUser = i.User
 	}
 	if discordUser == nil {
-		utils.HandleErrorV2(fmt.Errorf("check-in: discord user not found"), s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(fmt.Errorf("check-in: discord user not found"), s, i, discord.WebhookEditRespond)
 		return
 	}
 
 	if err := kurohelperdb.EnsureDiscordUser(kurohelperdb.Dbs, discordUser.ID, discordUser.Username); err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 	user, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, discordUser.ID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
@@ -80,13 +81,13 @@ func (c *CheckIn) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	candidate := c.drawFortune(rng)
 	checkIn, err := kurohelperdb.CheckInUser(kurohelperdb.Dbs, user.ID, candidate.Type, time.Now())
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
 	selected, ok := c.fortuneByType(checkIn.State.LastFortune)
 	if !ok {
-		utils.HandleErrorV2(fmt.Errorf("check-in: unknown persisted fortune type %d", checkIn.State.LastFortune), s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(fmt.Errorf("check-in: unknown persisted fortune type %d", checkIn.State.LastFortune), s, i, discord.WebhookEditRespond)
 		return
 	}
 
@@ -99,18 +100,18 @@ func (c *CheckIn) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) 
 	if checkIn.State.CurrentStreak == checkInTitleStreak {
 		err := kurohelperdb.AddUserTitle(kurohelperdb.Dbs, user.ID, checkInTitleID)
 		if err != nil && !errors.Is(err, kurohelperdb.ErrUniqueViolation) {
-			utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+			executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 			return
 		}
 		title, err := kurohelperdb.GetTitle(kurohelperdb.Dbs, checkInTitleID)
 		if err != nil {
-			utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+			executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 			return
 		}
 		earnedTitle = &title
 	}
 
-	avatarURL := utils.GetAvatarURL(discordUser)
+	avatarURL := discord.GetAvatarURL(discordUser)
 	divider := true
 	containerComponents := []discordgo.MessageComponent{
 		discordgo.TextDisplay{Content: header},
@@ -146,7 +147,7 @@ func (c *CheckIn) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) 
 		"guildID", i.GuildID,
 	)
 
-	utils.WebhookEditRespond(s, i, components)
+	discord.WebhookEditRespond(s, i, components)
 }
 
 func formatCheckInTitle(title kurohelperdb.Title) string {

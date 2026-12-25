@@ -2,9 +2,10 @@ package user
 
 import (
 	"fmt"
+	"kurohelper"
 	"kurohelper/internal/cache"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 	"log/slog"
 	"strings"
 
@@ -62,16 +63,16 @@ func (r *RemoveUserGame) Handler(s *discordgo.Session, i *discordgo.InteractionC
 		},
 	})
 
-	userID := utils.GetUserID(i)
+	userID := discord.GetUserID(i)
 
-	opt, err := utils.GetOptions(i, "keyword")
+	opt, err := discord.GetOptions(i, "keyword")
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
-	modeText, err := utils.GetOptions(i, "remove_mode")
+	modeText, err := discord.GetOptions(i, "remove_mode")
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -82,13 +83,13 @@ func (r *RemoveUserGame) Handler(s *discordgo.Session, i *discordgo.InteractionC
 	case "inWish":
 		removeMode = removeModeInWish
 	default:
-		utils.HandleError(gorm.ErrRecordNotFound, s, i)
+		executor.HandleError(gorm.ErrRecordNotFound, s, i)
 		return
 	}
 
 	userGames, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, userID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -108,7 +109,7 @@ func (r *RemoveUserGame) Handler(s *discordgo.Session, i *discordgo.InteractionC
 		break
 	}
 	if target == nil {
-		utils.HandleError(gorm.ErrRecordNotFound, s, i)
+		executor.HandleError(gorm.ErrRecordNotFound, s, i)
 		return
 	}
 
@@ -122,10 +123,10 @@ func (r *RemoveUserGame) Handler(s *discordgo.Session, i *discordgo.InteractionC
 		discordgo.Button{
 			Label:    "✅",
 			Style:    discordgo.PrimaryButton,
-			CustomID: utils.MakeUserDataOperationCIDV2(removeUserGameCommandName, cacheID, removeMode),
+			CustomID: discord.MakeUserDataOperationCIDV2(removeUserGameCommandName, cacheID, removeMode),
 		},
 	}
-	actionsRow := utils.MakeActionsRow(messageComponent)
+	actionsRow := discord.MakeActionsRow(messageComponent)
 
 	embed := &discordgo.MessageEmbed{
 		Title: fmt.Sprintf("**%s**", target.GameErogs.Name),
@@ -138,10 +139,10 @@ func (r *RemoveUserGame) Handler(s *discordgo.Session, i *discordgo.InteractionC
 			},
 		},
 	}
-	utils.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
+	discord.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
 }
 
-func (r *RemoveUserGame) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (r *RemoveUserGame) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{
@@ -150,49 +151,49 @@ func (r *RemoveUserGame) HandleComponent(s *discordgo.Session, i *discordgo.Inte
 	})
 
 	if cid == nil {
-		utils.HandleError(gorm.ErrRecordNotFound, s, i)
+		executor.HandleError(gorm.ErrRecordNotFound, s, i)
 		return
 	}
 
-	userID := utils.GetUserID(i)
-	if cid.GetBehaviorID() != utils.UserDataOperationBehavior {
-		utils.HandleError(kurohelpererrors.ErrCIDBehaviorMismatch, s, i)
+	userID := discord.GetUserID(i)
+	if cid.GetBehaviorID() != discord.UserDataOperationBehavior {
+		executor.HandleError(kurohelper.ErrCIDBehaviorMismatch, s, i)
 		return
 	}
 	userDataCID, err := cid.ToUserDataOperationCIDV2()
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	cacheValue, err := cache.UserInfoCache.Get(userDataCID.CacheID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 	cacheData, ok := cacheValue.(removeUserGameCacheData)
 	if !ok {
-		utils.HandleError(fmt.Errorf("remove user game cache data type mismatch"), s, i)
+		executor.HandleError(fmt.Errorf("remove user game cache data type mismatch"), s, i)
 		return
 	}
 	if cacheData.OwnerDiscordID != userID {
-		utils.HandleError(fmt.Errorf("only the original user can confirm this deletion"), s, i)
+		executor.HandleError(fmt.Errorf("only the original user can confirm this deletion"), s, i)
 		return
 	}
 
 	switch userDataCID.Value {
 	case removeModeHasPlayed:
 		if err := kurohelperdb.UpdateUserGameStatus(kurohelperdb.Dbs, cacheData.Game.UserID, cacheData.Game.GameErogsID, 0); err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 	case removeModeInWish:
 		if err := kurohelperdb.UpdateUserGameWishListMark(kurohelperdb.Dbs, cacheData.Game.UserID, cacheData.Game.GameErogsID, false); err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 	default:
-		utils.HandleError(gorm.ErrRecordNotFound, s, i)
+		executor.HandleError(gorm.ErrRecordNotFound, s, i)
 		return
 	}
 
@@ -208,6 +209,6 @@ func (r *RemoveUserGame) HandleComponent(s *discordgo.Session, i *discordgo.Inte
 		Title: fmt.Sprintf("%s %s", cacheData.Game.GameErogs.Name, successText),
 		Color: 0x7BA23F,
 	}
-	utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+	discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 	slog.Info("刪除使用者遊戲資料成功", "使用者ID", userID, "遊戲ID", cacheData.Game.GameErogsID, "遊戲名稱", cacheData.Game.GameErogs.Name, "移除模式", userDataCID.Value)
 }

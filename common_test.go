@@ -1,4 +1,4 @@
-package utils
+package kurohelper
 
 import "testing"
 

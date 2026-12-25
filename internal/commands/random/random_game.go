@@ -7,9 +7,10 @@ import (
 	"sort"
 	"strings"
 
+	"kurohelper"
 	"kurohelper/internal/commands"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 
 	"kurohelperservice/provider/vndb"
 	"kurohelperservice/provider/ymgal"
@@ -50,9 +51,9 @@ func (r *RandomGame) Handler(s *discordgo.Session, i *discordgo.InteractionCreat
 	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 	})
-	opt, err := utils.GetOptions(i, "查詢資料庫選項")
-	if err != nil && errors.Is(err, kurohelpererrors.ErrOptionTranslateFail) {
-		utils.HandleError(err, s, i)
+	opt, err := discord.GetOptions(i, "查詢資料庫選項")
+	if err != nil && errors.Is(err, kurohelper.ErrOptionTranslateFail) {
+		executor.HandleError(err, s, i)
 		return
 	}
 	if opt == "" || opt == "1" {
@@ -66,7 +67,7 @@ func (r *RandomGame) Handler(s *discordgo.Session, i *discordgo.InteractionCreat
 func ymgalRandomGame(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	game, err := ymgal.GetRandomGame()
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -90,13 +91,13 @@ func ymgalRandomGame(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		},
 	}
 
-	utils.InteractionEmbedRespond(s, i, embed, nil, true)
+	discord.InteractionEmbedRespond(s, i, embed, nil, true)
 }
 
 func vndbRandomGame(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	res, err := vndb.GetRandomVN()
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 	/* 處理回傳結構 */
@@ -256,5 +257,5 @@ func vndbRandomGame(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			},
 		},
 	}
-	utils.InteractionEmbedRespond(s, i, embed, nil, true)
+	discord.InteractionEmbedRespond(s, i, embed, nil, true)
 }

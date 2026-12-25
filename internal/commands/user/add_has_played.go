@@ -13,12 +13,12 @@ import (
 	kurohelperdb "kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelpererrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	"kurohelperservice/usecase/usergame"
 )
 
@@ -57,7 +57,7 @@ func (a *AddHasPlayed) Handler(s *discordgo.Session, i *discordgo.InteractionCre
 	a.HandleComponent(s, i, nil)
 }
 
-func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 		Data: &discordgo.InteractionResponseData{
@@ -66,20 +66,20 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 	})
 
 	if cid != nil {
-		if cid.GetBehaviorID() != utils.UserDataOperationBehavior {
-			utils.HandleError(kurohelpererrors.ErrCIDBehaviorMismatch, s, i)
+		if cid.GetBehaviorID() != discord.UserDataOperationBehavior {
+			executor.HandleError(kurohelper.ErrCIDBehaviorMismatch, s, i)
 			return
 		}
 		userDataCID, err := cid.ToUserDataOperationCIDV2()
 		if err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 
 		// get cache
 		cacheValue, err := cache.UserInfoCache.Get(userDataCID.CacheID)
 		if err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 		cacheData := cacheValue.(addHasPlayedCacheData)
@@ -87,20 +87,20 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 
 		var completeDate *time.Time
 		if cacheData.CompleteDateText != nil {
-			t, err := utils.ParseYYYYMMDD(*cacheData.CompleteDateText)
+			t, err := kurohelper.ParseYYYYMMDD(*cacheData.CompleteDateText)
 			if err != nil {
-				utils.HandleError(err, s, i)
+				executor.HandleError(err, s, i)
 				return
 			}
 			completeDate = &t
 		}
 
-		userID := utils.GetUserID(i)
-		userName := utils.GetUsername(i)
+		userID := discord.GetUserID(i)
+		userName := discord.GetUsername(i)
 		if strings.TrimSpace(userID) != "" && strings.TrimSpace(userName) != "" {
 			err := usergame.AddHasPlayed(kurohelperdb.Dbs, usergame.DiscordUser{ID: userID, Name: userName}, *res, completeDate)
 			if err != nil {
-				utils.HandleError(err, s, i)
+				executor.HandleError(err, s, i)
 				return
 			}
 
@@ -113,45 +113,45 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 				Title: "加入成功！",
 				Color: 0x7BA23F,
 			}
-			utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+			discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 			slog.Info("加已玩成功", "使用者ID", userID, "遊戲ID", res.ID, "遊戲名稱", res.Name)
 		} else { // 找不到使用者，此狀況應該會是Discord官方問題或是程式碼邏輯問題
 			embed := &discordgo.MessageEmbed{
 				Title: "找不到使用者！",
 				Color: 0x7BA23F,
 			}
-			utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+			discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		}
 	} else {
-		keyword, err := utils.GetOptions(i, "keyword")
+		keyword, err := discord.GetOptions(i, "keyword")
 		if err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 
-		completeDate, err := utils.GetOptions(i, "complete_date")
-		if err != nil && !errors.Is(err, kurohelpererrors.ErrOptionNotFound) {
-			utils.HandleError(err, s, i)
+		completeDate, err := discord.GetOptions(i, "complete_date")
+		if err != nil && !errors.Is(err, kurohelper.ErrOptionNotFound) {
+			executor.HandleError(err, s, i)
 			return
 		}
 
 		var t time.Time
 		if completeDate != "" {
-			t, err = utils.ParseYYYYMMDD(completeDate)
+			t, err = kurohelper.ParseYYYYMMDD(completeDate)
 			if err != nil {
-				utils.HandleError(err, s, i)
+				executor.HandleError(err, s, i)
 				return
 			}
 
 			if err := usergame.ValidateCompletionDate(&t, time.Now()); err != nil {
-				utils.HandleError(err, s, i)
+				executor.HandleError(err, s, i)
 				return
 			}
 		}
 
 		res, err := usergame.FindGame(keyword)
 		if err != nil {
-			utils.HandleError(err, s, i)
+			executor.HandleError(err, s, i)
 			return
 		}
 
@@ -169,10 +169,10 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 			discordgo.Button{
 				Label:    "✅",
 				Style:    discordgo.PrimaryButton,
-				CustomID: utils.MakeUserDataOperationCIDV2(addHasPlayedCommandName, idStr, res.ID),
+				CustomID: discord.MakeUserDataOperationCIDV2(addHasPlayedCommandName, idStr, res.ID),
 			},
 		}
-		actionsRow := utils.MakeActionsRow(messageComponent)
+		actionsRow := discord.MakeActionsRow(messageComponent)
 
 		imageURL := res.Image
 		if imageURL == "" {
@@ -208,7 +208,7 @@ func (a *AddHasPlayed) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 			},
 			Image: image,
 		}
-		utils.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
+		discord.InteractionEmbedRespondForSelf(s, i, embed, actionsRow, true)
 	}
 }
 

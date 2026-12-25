@@ -1,7 +1,7 @@
 package other
 
 import (
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
 	kurohelperdb "kurohelperservice/db"
 	"log/slog"
 
@@ -45,5 +45,5 @@ func (h *Helper) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 			},
 		},
 	}
-	utils.InteractionEmbedRespond(s, i, embed, nil, false)
+	discord.InteractionEmbedRespond(s, i, embed, nil, false)
 }

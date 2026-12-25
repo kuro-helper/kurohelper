@@ -1,15 +1,13 @@
-package utils
+package kurohelper
 
 import (
 	"os"
 	"strconv"
 	"time"
 	"unicode/utf8"
-
-	kurohelpererrors "kurohelper/internal/errors"
 )
 
-// TruncateRunes 依 Unicode 碼點截斷 UTF-8 字串，長度上限包含省略號。
+// 依 Unicode 碼點截斷 UTF-8 字串，長度上限包含省略號。
 func TruncateRunes(s string, limit int) string {
 	if limit <= 0 {
 		return ""
@@ -32,16 +30,16 @@ func GetEnvInt(key string, def int) int {
 
 func ParseYYYYMMDD(s string) (time.Time, error) {
 	if len(s) != 8 {
-		return time.Time{}, kurohelpererrors.ErrTimeWrongFormat
+		return time.Time{}, ErrTimeWrongFormat
 	}
 
 	if _, err := strconv.Atoi(s); err != nil {
-		return time.Time{}, kurohelpererrors.ErrTimeWrongFormat
+		return time.Time{}, ErrTimeWrongFormat
 	}
 
 	t, err := time.Parse("20060102", s)
 	if err != nil {
-		return time.Time{}, kurohelpererrors.ErrTimeWrongFormat
+		return time.Time{}, ErrTimeWrongFormat
 	}
 
 	return t, nil

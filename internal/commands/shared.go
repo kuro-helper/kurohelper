@@ -4,8 +4,8 @@ import (
 	"errors"
 	"strings"
 
+	"kurohelper/internal/discord"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	kurohelperdb "kurohelperservice/db"
 
 	"github.com/bwmarrin/discordgo"
@@ -34,7 +34,7 @@ func GenerateImage(i *discordgo.InteractionCreate, url string) *discordgo.Messag
 		}
 	} else {
 		// DM
-		userID := utils.GetUserID(i)
+		userID := discord.GetUserID(i)
 		if _, ok := store.DiscordAllowList[userID]; ok {
 			image = &discordgo.MessageEmbedImage{
 				URL: url,

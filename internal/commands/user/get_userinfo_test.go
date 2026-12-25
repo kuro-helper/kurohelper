@@ -15,7 +15,7 @@ import (
 
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
 
 	"kurohelperservice"
 	"kurohelperservice/db"
@@ -242,12 +242,12 @@ func TestPaginateUserInfo(t *testing.T) {
 				if target == 0 {
 					continue
 				}
-				cid, err := utils.ParseCIDV2(button.CustomID)
+				cid, err := discord.ParseCIDV2(button.CustomID)
 				if err != nil {
 					t.Fatal(err)
 				}
 				p, err := cid.ToPageCIDV2()
-				if err != nil || p.CommandName != userInfoCommandName || p.BehaviorID != utils.PageBehavior ||
+				if err != nil || p.CommandName != userInfoCommandName || p.BehaviorID != discord.PageBehavior ||
 					p.CacheID != "profile" || p.Value != target {
 					t.Errorf("button %s: got %+v, %v, want page %d", button.Label, p, err, target)
 				}
@@ -272,7 +272,7 @@ func TestUserInfoComponentResponses(t *testing.T) {
 		{"個人資料::profile:S:1", "無效的操作，請重新查詢"},
 	} {
 		t.Run(tc.cid, func(t *testing.T) {
-			cid, err := utils.ParseCIDV2(tc.cid)
+			cid, err := discord.ParseCIDV2(tc.cid)
 			if err != nil {
 				t.Fatal(err)
 			}

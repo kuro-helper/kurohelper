@@ -9,12 +9,12 @@ import (
 	"strconv"
 	"strings"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	"kurohelperservice"
 	kurohelperdb "kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
@@ -41,7 +41,7 @@ var (
 
 type switchMode struct {
 	RouteKey   string
-	BehaviorID utils.BehaviorID
+	BehaviorID discord.BehaviorID
 }
 
 type SearchGame struct{}
@@ -83,17 +83,17 @@ func (sg *SearchGame) Handler(s *discordgo.Session, i *discordgo.InteractionCrea
 }
 
 // 查詢遊戲Handler進入點
-func (sg *SearchGame) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (sg *SearchGame) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
-		optDB, err := utils.GetOptions(i, "查詢資料庫選項")
-		if err != nil && errors.Is(err, kurohelperrerrors.ErrOptionTranslateFail) {
-			utils.HandleError(err, s, i)
+		optDB, err := discord.GetOptions(i, "查詢資料庫選項")
+		if err != nil && errors.Is(err, kurohelper.ErrOptionTranslateFail) {
+			executor.HandleError(err, s, i)
 			return
 		}
 		switch optDB {
 		case "1":
 			executor.SearchList(s, i, cache.VndbGameListStore, "vndb查詢遊戲列表", func() ([]vndb.GetVnIDUseListResponse, error) {
-				keyword, err := utils.GetOptions(i, "keyword")
+				keyword, err := discord.GetOptions(i, "keyword")
 				if err != nil {
 					return nil, err
 				}
@@ -108,32 +108,32 @@ func (sg *SearchGame) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 	} else {
 		// 選擇不同行為的進入點
 		switch (switchMode{cid.GetRouteKey(), cid.GetBehaviorID()}) {
-		case switchMode{searchGameVndbRouteKey, utils.PageBehavior}:
+		case switchMode{searchGameVndbRouteKey, discord.PageBehavior}:
 			vndbSearchGameListWithCIDV2(s, i, cid)
-		case switchMode{searchGameErogsRouteKey, utils.PageBehavior}:
+		case switchMode{searchGameErogsRouteKey, discord.PageBehavior}:
 			erogsSearchGameListWithCIDV2(s, i, cid)
-		case switchMode{searchGameVndbRouteKey, utils.SelectMenuBehavior}:
+		case switchMode{searchGameVndbRouteKey, discord.SelectMenuBehavior}:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			vndbSearchGameWithSelectMenuCIDV2(s, i, cid)
-		case switchMode{searchGameErogsRouteKey, utils.SelectMenuBehavior}:
+		case switchMode{searchGameErogsRouteKey, discord.SelectMenuBehavior}:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchGameWithSelectMenuCIDV2(s, i, cid, searchGameCommandName, searchGameErogsRouteKey)
-		case switchMode{searchGameVndbRouteKey, utils.BackToHomeBehavior}:
+		case switchMode{searchGameVndbRouteKey, discord.BackToHomeBehavior}:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.VndbGameListStore, buildVndbSearchGameComponents)
-		case switchMode{searchGameErogsRouteKey, utils.BackToHomeBehavior}:
+		case switchMode{searchGameErogsRouteKey, discord.BackToHomeBehavior}:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsGameListStore, func(cacheValue []erogs.GameList, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-				statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+				statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 				if err != nil {
 					return nil, err
 				}
 				return buildSearchGameComponents(cacheValue, page, cacheID, statusMap, inWishMap)
 			})
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 		}
 	}
 }
@@ -156,11 +156,11 @@ func (sg *SearchGame) Autocomplete(s *discordgo.Session, i *discordgo.Interactio
 // 查詢遊戲列表
 func erogsSearchGameListV2(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	executor.SearchList(s, i, cache.ErogsGameListStore, "erogs查詢遊戲列表", func() ([]erogs.GameList, error) {
-		keyword, err := utils.GetOptions(i, "keyword")
+		keyword, err := discord.GetOptions(i, "keyword")
 		if err != nil {
 			return nil, err
 		}
-		if utils.IsAllHanziOrDigit(keyword) && strings.EqualFold(os.Getenv("USE_YMGAL_OPTIMIZATION"), "true") {
+		if kurohelper.IsAllHanziOrDigit(keyword) && strings.EqualFold(os.Getenv("USE_YMGAL_OPTIMIZATION"), "true") {
 			slog.Info("ymgal查詢遊戲(跳板)", "keyword", keyword, "guildID", i.GuildID)
 			ymgalKeyword, ymgalErr := ymgalGetGameString(keyword)
 			if ymgalErr != nil {
@@ -172,7 +172,7 @@ func erogsSearchGameListV2(s *discordgo.Session, i *discordgo.InteractionCreate)
 		}
 		return erogs.SearchGameListByKeyword([]string{keyword, kurohelperservice.ZhTwToJp(keyword)})
 	}, func(cacheValue []erogs.GameList, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-		statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+		statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 		if err != nil {
 			return nil, err
 		}
@@ -181,14 +181,14 @@ func erogsSearchGameListV2(s *discordgo.Session, i *discordgo.InteractionCreate)
 }
 
 // 查詢遊戲列表(有CID版本)
-func erogsSearchGameListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchGameListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsGameListStore, func(cacheValue []erogs.GameList, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-		statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+		statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 		if err != nil {
 			return nil, err
 		}
@@ -197,15 +197,15 @@ func erogsSearchGameListWithCIDV2(s *discordgo.Session, i *discordgo.Interaction
 }
 
 // 查詢單一遊戲資料(有CID版本，從選單選擇)
-func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2, backToHomeCommandName, backToHomeRouteKey string) {
-	if cid.GetBehaviorID() != utils.SelectMenuBehavior {
-		utils.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, utils.InteractionRespondEditComplex)
+func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2, backToHomeCommandName, backToHomeRouteKey string) {
+	if cid.GetBehaviorID() != discord.SelectMenuBehavior {
+		executor.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	selectMenuCID := cid.ToSelectMenuCIDV2()
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -224,30 +224,30 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 			cleanStr = strings.TrimPrefix(cleanStr, "e")
 			erogsID, err := strconv.Atoi(cleanStr)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
 			res, err = erogs.SearchGameByID(erogsID)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
 			cache.ErogsGameStore.Set(selectMenuCID.Value, res)
 
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
 
 	// 處理使用者資訊
-	discordID := utils.GetUserID(i)
+	discordID := discord.GetUserID(i)
 	var flags string
 	userGames, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, discordID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	for _, item := range userGames {
@@ -265,7 +265,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 	if strings.TrimSpace(res.VndbId) != "" {
 		resVndb, err = vndb.GetVNByID(res.VndbId)
 		if err != nil {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 		vndbRating = resVndb.Results[0].Rating
@@ -485,7 +485,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		discordgo.Separator{Divider: &divider},
 	}
 
-	containerComponents = append(containerComponents, utils.MakeBackToHomeComponent(backToHomeCommandName, backToHomeRouteKey, selectMenuCID.CacheID))
+	containerComponents = append(containerComponents, discord.MakeBackToHomeComponent(backToHomeCommandName, backToHomeRouteKey, selectMenuCID.CacheID))
 
 	components := []discordgo.MessageComponent{
 		discordgo.Container{
@@ -494,7 +494,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		},
 	}
 
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 func erogsGameImageURL(erogsID int, dmm string) string {
@@ -536,7 +536,7 @@ func buildSearchGameComponents(res []erogs.GameList, currentPage int, cacheID st
 	end := min(start+searchGameListItemsPerPage, totalItems)
 	pagedResults := res[start:end]
 
-	gameMenuItems := []utils.SelectMenuItem{}
+	gameMenuItems := []discord.SelectMenuItem{}
 
 	// 產生遊戲列表組件
 	for idx, r := range pagedResults {
@@ -574,17 +574,17 @@ func buildSearchGameComponents(res []erogs.GameList, currentPage int, cacheID st
 			},
 		})
 
-		gameMenuItems = append(gameMenuItems, utils.SelectMenuItem{
+		gameMenuItems = append(gameMenuItems, discord.SelectMenuItem{
 			Title: r.Name + " (" + r.Category + ")",
 			ID:    "e" + strconv.Itoa(r.ID),
 		})
 	}
 
 	// 產生選單組件
-	selectMenuComponents := utils.MakeSelectMenuComponent(gameMenuItems, searchGameCommandName, searchGameErogsRouteKey, cacheID, "選擇遊戲查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(gameMenuItems, searchGameCommandName, searchGameErogsRouteKey, cacheID, "選擇遊戲查看詳細")
 
 	// 產生翻頁組件
-	pageComponents, err := utils.MakeChangePageComponent(searchGameCommandName, searchGameErogsRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchGameCommandName, searchGameErogsRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}
@@ -621,25 +621,25 @@ func ymgalGetGameString(keyword string) (string, error) {
 }
 
 // 查詢 VNDB 遊戲列表(有CID版本)
-func vndbSearchGameListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func vndbSearchGameListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.VndbGameListStore, buildVndbSearchGameComponents)
 }
 
 // 查詢單一 VNDB 遊戲資料(有CID版本，從選單選擇)
-func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
-	if cid.GetBehaviorID() != utils.SelectMenuBehavior {
-		utils.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, utils.InteractionRespondEditComplex)
+func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
+	if cid.GetBehaviorID() != discord.SelectMenuBehavior {
+		executor.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	selectMenuCID := cid.ToSelectMenuCIDV2()
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -656,14 +656,14 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 
 			res, err = vndb.GetVNByID(selectMenuCID.Value)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
 			cache.VndbGameStore.Set(selectMenuCID.Value, res)
 
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -838,7 +838,7 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 	}
 
 	// 檢查是否允許顯示圖片
-	userID := utils.GetUserID(i)
+	userID := discord.GetUserID(i)
 	if strings.TrimSpace(thumbnailURL) != "" {
 		if i.GuildID != "" {
 			// guild
@@ -872,7 +872,7 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 		discordgo.Separator{Divider: &divider},
 	}
 
-	containerComponents = append(containerComponents, utils.MakeBackToHomeComponent(searchGameCommandName, searchGameVndbRouteKey, selectMenuCID.CacheID))
+	containerComponents = append(containerComponents, discord.MakeBackToHomeComponent(searchGameCommandName, searchGameVndbRouteKey, selectMenuCID.CacheID))
 
 	components := []discordgo.MessageComponent{
 		discordgo.Container{
@@ -881,7 +881,7 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 		},
 	}
 
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 // 產生查詢 VNDB 遊戲列表的Components
@@ -902,7 +902,7 @@ func buildVndbSearchGameComponents(res []vndb.GetVnIDUseListResponse, currentPag
 	end := min(start+searchGameListItemsPerPage, totalItems)
 	pagedResults := res[start:end]
 
-	gameMenuItems := []utils.SelectMenuItem{}
+	gameMenuItems := []discord.SelectMenuItem{}
 
 	// 產生遊戲列表組件
 	for idx, r := range pagedResults {
@@ -954,17 +954,17 @@ func buildVndbSearchGameComponents(res []vndb.GetVnIDUseListResponse, currentPag
 			},
 		})
 
-		gameMenuItems = append(gameMenuItems, utils.SelectMenuItem{
+		gameMenuItems = append(gameMenuItems, discord.SelectMenuItem{
 			Title: r.Title,
 			ID:    r.ID,
 		})
 	}
 
 	// 產生選單組件
-	selectMenuComponents := utils.MakeSelectMenuComponent(gameMenuItems, searchGameCommandName, searchGameVndbRouteKey, cacheID, "選擇遊戲查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(gameMenuItems, searchGameCommandName, searchGameVndbRouteKey, cacheID, "選擇遊戲查看詳細")
 
 	// 產生翻頁組件
-	pageComponents, err := utils.MakeChangePageComponent(searchGameCommandName, searchGameVndbRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchGameCommandName, searchGameVndbRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}

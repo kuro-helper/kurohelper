@@ -7,13 +7,14 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"kurohelper"
 	"kurohelper/internal/commands/other"
 	"kurohelper/internal/commands/random"
 	"kurohelper/internal/commands/search"
 	"kurohelper/internal/commands/user"
 	"kurohelper/internal/commands/vndb"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 )
 
 type SlashCommand interface {
@@ -23,7 +24,7 @@ type SlashCommand interface {
 
 // 使用CIDV2的介面
 type ComponentV2Handler interface {
-	HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2)
+	HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2)
 }
 
 // 使用CIDV3的介面
@@ -108,7 +109,7 @@ func OnInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		if after, ok := strings.CutPrefix(customID, "v3@"); ok {
 			parts := strings.SplitN(after, ":", 2)
 			if len(parts) != 2 || strings.TrimSpace(parts[0]) == "" || strings.TrimSpace(parts[1]) == "" {
-				utils.HandleError(kurohelpererrors.ErrCIDWrongFormat, s, i)
+				executor.HandleError(kurohelper.ErrCIDWrongFormat, s, i)
 				return
 			}
 
@@ -129,20 +130,20 @@ func OnInteraction(s *discordgo.Session, i *discordgo.InteractionCreate) {
 		}
 
 		// V2版CID
-		cid, err := utils.ParseCIDV2(customID)
+		cid, err := discord.ParseCIDV2(customID)
 		if err != nil {
-			utils.HandleError(kurohelpererrors.ErrCIDWrongFormat, s, i)
+			executor.HandleError(kurohelper.ErrCIDWrongFormat, s, i)
 			return
 		}
 
 		// 下拉選單選擇遊戲時，修改Value值
-		if cid.GetBehaviorID() == utils.SelectMenuBehavior {
+		if cid.GetBehaviorID() == discord.SelectMenuBehavior {
 			cid.ChangeValue(i.MessageComponentData().Values[0])
 		}
 
 		commandName := cid.GetCommandName()
 		if commandName == "" {
-			utils.HandleError(kurohelpererrors.ErrCIDWrongFormat, s, i)
+			executor.HandleError(kurohelper.ErrCIDWrongFormat, s, i)
 			return
 		}
 

@@ -11,11 +11,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/google/uuid"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
-	"kurohelper/internal/utils"
 	"kurohelperservice"
 
 	"kurohelperservice/provider/erogs"
@@ -53,10 +53,10 @@ func (sc *SearchCreator) Handler(s *discordgo.Session, i *discordgo.InteractionC
 	sc.HandleComponent(s, i, nil)
 }
 
-func (sc *SearchCreator) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (sc *SearchCreator) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
 		executor.SearchList(s, i, cache.ErogsCreatorListStore, "erogs查詢創作者列表", func() ([]erogs.CreatorList, error) {
-			keyword, err := utils.GetOptions(i, "keyword")
+			keyword, err := discord.GetOptions(i, "keyword")
 			if err != nil {
 				return nil, err
 			}
@@ -65,58 +65,58 @@ func (sc *SearchCreator) HandleComponent(s *discordgo.Session, i *discordgo.Inte
 	} else {
 		routeKey, behaviorID := cid.GetRouteKey(), cid.GetBehaviorID()
 		switch {
-		case routeKey == searchCreatorGameSelectRouteKey && behaviorID == utils.SelectMenuBehavior:
+		case routeKey == searchCreatorGameSelectRouteKey && behaviorID == discord.SelectMenuBehavior:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchGameWithSelectMenuCIDV2(s, i, cid, searchCreatorCommandName, searchCreatorDetailRouteKey)
-		case routeKey == searchCreatorDetailRouteKey && behaviorID == utils.BackToHomeBehavior:
+		case routeKey == searchCreatorDetailRouteKey && behaviorID == discord.BackToHomeBehavior:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsCreatorStore, buildSearchCreatorDetailComponents)
-		case behaviorID == utils.PageBehavior:
+		case behaviorID == discord.PageBehavior:
 			if routeKey == searchCreatorDetailRouteKey {
 				erogsSearchCreatorDetailWithCIDV2(s, i, cid)
 			} else {
 				erogsSearchCreatorListWithCIDV2(s, i, cid)
 			}
-		case behaviorID == utils.DetailBtnBehavior:
+		case behaviorID == discord.DetailBtnBehavior:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchCreatorWithSelectMenuCIDV2(s, i, cid)
-		case behaviorID == utils.BackToHomeBehavior:
+		case behaviorID == discord.BackToHomeBehavior:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsCreatorListStore, buildSearchCreatorListComponents)
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 		}
 	}
 }
 
 // erogsSearchCreatorListWithCIDV2 創作者列表翻頁
-func erogsSearchCreatorListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchCreatorListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsCreatorListStore, buildSearchCreatorListComponents)
 }
 
 // erogsSearchCreatorDetailWithCIDV2 創作者詳情歷代作品翻頁（僅詳情，與列表完全無關）
-func erogsSearchCreatorDetailWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchCreatorDetailWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsCreatorStore, buildSearchCreatorDetailComponents)
 }
 
 // erogsSearchCreatorWithSelectMenuCIDV2 以 CID 的 value 作為查詢 id 顯示創作者詳情（選單或按鈕「查看詳情」進入，統一取 cid value）
-func erogsSearchCreatorWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchCreatorWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	detailCID := cid.ToDetailBtnCIDV2()
 	creatorKey := detailCID.Value
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -134,17 +134,17 @@ func erogsSearchCreatorWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.In
 			cleanStr = strings.TrimPrefix(cleanStr, "e")
 			creatorID, err := strconv.Atoi(cleanStr)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 			res, err = erogs.SearchCreatorByID(creatorID)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 			cache.ErogsCreatorStore.Set(creatorKey, res)
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -155,10 +155,10 @@ func erogsSearchCreatorWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.In
 
 	components, err := buildSearchCreatorDetailComponents(res, 1, detailCacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 // buildSearchCreatorDetailComponents 產生創作者詳情（歷代作品分頁）的 Components
@@ -206,7 +206,7 @@ func buildSearchCreatorDetailComponents(res *erogs.Creator, currentPage int, pag
 		discordgo.Separator{Divider: &divider},
 	}
 
-	gameMenuItems := make([]utils.SelectMenuItem, 0, len(pagedGames))
+	gameMenuItems := make([]discord.SelectMenuItem, 0, len(pagedGames))
 	for idx, g := range pagedGames {
 		shokushu := make([]string, 0, len(g.Shokushu))
 		for _, s := range g.Shokushu {
@@ -237,18 +237,18 @@ func buildSearchCreatorDetailComponents(res *erogs.Creator, currentPage int, pag
 				},
 			},
 		})
-		gameMenuItems = append(gameMenuItems, utils.SelectMenuItem{
+		gameMenuItems = append(gameMenuItems, discord.SelectMenuItem{
 			Title: g.Gamename + " (" + g.SellDay + ")",
 			ID:    "e" + strconv.Itoa(g.ID),
 		})
 	}
 
 	// 與 search_game_v2 相同：選單選擇遊戲可跳轉遊戲詳情，並可回到上一頁（創作者詳情）
-	selectMenuComponents := utils.MakeSelectMenuComponent(gameMenuItems, searchCreatorCommandName, searchCreatorGameSelectRouteKey, pageCacheID, "選擇遊戲查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(gameMenuItems, searchCreatorCommandName, searchCreatorGameSelectRouteKey, pageCacheID, "選擇遊戲查看詳細")
 	containerComponents = append(containerComponents, discordgo.Separator{Divider: &divider}, selectMenuComponents)
 
 	if totalItems > searchCreatorItemsPerPage {
-		pageComponents, err := utils.MakeChangePageComponent(searchCreatorCommandName, searchCreatorDetailRouteKey, currentPage, totalPages, pageCacheID)
+		pageComponents, err := discord.MakeChangePageComponent(searchCreatorCommandName, searchCreatorDetailRouteKey, currentPage, totalPages, pageCacheID)
 		if err != nil {
 			return nil, err
 		}
@@ -286,7 +286,7 @@ func buildSearchCreatorListComponents(res []erogs.CreatorList, currentPage int, 
 	end := min(start+searchCreatorListItemsPerPage, totalItems)
 	pagedResults := res[start:end]
 
-	creatorMenuItems := make([]utils.SelectMenuItem, 0, len(pagedResults))
+	creatorMenuItems := make([]discord.SelectMenuItem, 0, len(pagedResults))
 	for idx, r := range pagedResults {
 		itemNum := start + idx + 1
 		containerComponents = append(containerComponents, discordgo.Section{
@@ -298,15 +298,15 @@ func buildSearchCreatorListComponents(res []erogs.CreatorList, currentPage int, 
 			Accessory: discordgo.Button{
 				Label:    "查看詳情",
 				Style:    discordgo.PrimaryButton,
-				CustomID: utils.MakeDetailBtnCIDV2(searchCreatorCommandName, searchCreatorListRouteKey, cacheID, "e"+strconv.Itoa(r.ID)),
+				CustomID: discord.MakeDetailBtnCIDV2(searchCreatorCommandName, searchCreatorListRouteKey, cacheID, "e"+strconv.Itoa(r.ID)),
 			},
 		})
-		creatorMenuItems = append(creatorMenuItems, utils.SelectMenuItem{
+		creatorMenuItems = append(creatorMenuItems, discord.SelectMenuItem{
 			Title: r.Name,
 			ID:    "e" + strconv.Itoa(r.ID),
 		})
 	}
-	pageComponents, err := utils.MakeChangePageComponent(searchCreatorCommandName, searchCreatorListRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchCreatorCommandName, searchCreatorListRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}
