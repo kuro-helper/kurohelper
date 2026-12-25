@@ -1,11 +1,59 @@
 package utils
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/bwmarrin/discordgo"
 )
+
+func TestMakeChangePageComponentIDs(t *testing.T) {
+	// 涵蓋第 98/99 和 100/101 頁，停用的末頁按鈕曾與第 99 頁重複。
+	for _, total := range []int{1, 2, 3, 4, 99, 100, 101, 102, 1000} {
+		for page := 1; page <= total; page++ {
+			row, err := MakeChangePageComponent("查詢遊戲", "erogs", page, total, "cache")
+			if err != nil {
+				t.Fatal(err)
+			}
+			seen := make(map[string]bool)
+			for _, component := range row.Components {
+				button := component.(discordgo.Button)
+				id := button.CustomID
+				if id == "" || seen[id] {
+					t.Fatalf("page %d/%d: empty or duplicate ID %q", page, total, id)
+				}
+				seen[id] = true
+
+				var target int
+				switch button.Label {
+				case "⏪":
+					if page > 2 {
+						target = 1
+					}
+				case "◀️":
+					target = page - 1
+				case "▶️":
+					if page < total {
+						target = page + 1
+					}
+				case "⏩":
+					if page < total-1 {
+						target = total
+					}
+				default:
+					if button.Label != fmt.Sprintf("%d/%d", page, total) {
+						t.Fatalf("unexpected page label %q", button.Label)
+					}
+				}
+				if button.Disabled != (target == 0) ||
+					(target != 0 && id != MakePageCIDV2("查詢遊戲", "erogs", target, "cache", false)) {
+					t.Fatalf("page %d/%d: button %+v, want target %d", page, total, button, target)
+				}
+			}
+		}
+	}
+}
 
 func TestMakeSelectMenuComponentLabels(t *testing.T) {
 	title := strings.Repeat("遊", 96)

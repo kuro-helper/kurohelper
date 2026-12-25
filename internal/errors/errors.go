@@ -7,18 +7,12 @@ var (
 	ErrOptionNotFound = errors.New("option: option not found")
 	// option translate fail error
 	ErrOptionTranslateFail = errors.New("option: value translate fail")
-	//ymgal invalid access token(401)
-	ErrYmgalInvalidAccessToken = errors.New("ymgal: invalid access token or other 401 error")
-	// trying to use bangumi character list search
-	ErrBangumiCharacterListSearchNotSupported = errors.New("bangumi: character list search is not currently supported")
 )
 
 // CustomID(CID) error
 var (
 	// cid wrong format
 	ErrCIDWrongFormat = errors.New("cid: wrong format")
-	// cid get parameter failed
-	ErrCIDGetParameterFailed = errors.New("cid: get parameter failed")
 	// cid behavior mismatch
 	ErrCIDBehaviorMismatch = errors.New("cid: behavior mismatch")
 )

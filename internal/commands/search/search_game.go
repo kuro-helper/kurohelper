@@ -244,7 +244,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 
 	// 處理使用者資訊
 	discordID := utils.GetUserID(i)
-	var userData strings.Builder
+	var flags string
 	userGames, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, discordID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
@@ -254,7 +254,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		if item.GameErogsID != res.ID {
 			continue
 		}
-		userData.WriteString(commands.FormatGameFlags(item.Status, item.WishListMark))
+		flags = commands.FormatGameFlags(item.Status, item.WishListMark)
 		break
 	}
 
@@ -367,12 +367,12 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		// 檢查是否允許顯示圖片
 		if i.GuildID != "" {
 			// guild
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				imageURL = ""
 			}
 		} else {
 			// DM
-			if _, ok := store.GuildDiscordAllowList[discordID]; !ok {
+			if _, ok := store.DiscordAllowList[discordID]; !ok {
 				imageURL = ""
 			}
 		}
@@ -474,10 +474,12 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		},
 	}
 
+	header := fmt.Sprintf("# **%s(%s)**", res.Gamename, res.SellDay)
+	if flags != "" {
+		header += " " + flags + "\n" + commands.GameFlagsLegend
+	}
 	containerComponents := []discordgo.MessageComponent{
-		discordgo.TextDisplay{
-			Content: fmt.Sprintf("# **%s(%s)**%s", res.Gamename, res.SellDay, userData.String()),
-		},
+		discordgo.TextDisplay{Content: header},
 		discordgo.Separator{Divider: &divider},
 		section,
 		discordgo.Separator{Divider: &divider},
@@ -524,7 +526,7 @@ func buildSearchGameComponents(res []erogs.GameList, currentPage int, cacheID st
 	divider := true
 	containerComponents := []discordgo.MessageComponent{
 		discordgo.TextDisplay{
-			Content: fmt.Sprintf("# 遊戲搜尋\n搜尋筆數: **%d**\n✅: 已完成 🎮: 遊玩中 ⏸️: 擱置 🗑️: 棄坑 ❤️: 願望清單\n⭐: 批評空間分數 📊: 投票人數 ⏱️: 遊玩時數 🥰: 開始理解遊戲樂趣時數", totalItems),
+			Content: fmt.Sprintf("# 遊戲搜尋\n搜尋筆數: **%d**\n%s\n⭐: 批評空間分數 📊: 投票人數 ⏱️: 遊玩時數 🥰: 開始理解遊戲樂趣時數", totalItems, commands.GameFlagsLegend),
 		},
 		discordgo.Separator{Divider: &divider},
 	}
@@ -840,12 +842,12 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 	if strings.TrimSpace(thumbnailURL) != "" {
 		if i.GuildID != "" {
 			// guild
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				thumbnailURL = ""
 			}
 		} else {
 			// DM
-			if _, ok := store.GuildDiscordAllowList[userID]; !ok {
+			if _, ok := store.DiscordAllowList[userID]; !ok {
 				thumbnailURL = ""
 			}
 		}

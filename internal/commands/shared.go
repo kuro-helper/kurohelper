@@ -17,64 +17,17 @@ type CharacterData struct {
 	Role string
 }
 
-const (
-	Played = 1 << iota
-	Wish
-)
+const PlaceholderImageURL = "https://cdn.kurohelper.com/docs/neneGIF.gif"
 
-const (
-	PlaceholderImageURL = "https://cdn.kurohelper.com/docs/neneGIF.gif"
-)
-
-// 資料分頁
-func Pagination[T any](result *[]T, page int, useCache bool) bool {
-	resultLen := len(*result)
-	expectedMin := page * 10
-	expectedMax := page*10 + 10
-
-	if !useCache || page == 0 {
-		if resultLen > 10 {
-			*result = (*result)[:10]
-			return true
-		}
-		return false
-	} else {
-		if resultLen > expectedMax {
-			*result = (*result)[expectedMin:expectedMax]
-			return true
-		} else {
-			*result = (*result)[expectedMin:]
-			return false
-		}
-	}
-}
-
-// 資料分頁(回傳切片本身版本)
-func PaginationR[T any](result []T, page int, useCache bool) ([]T, bool) {
-	resultLen := len(result)
-	expectedMin := page * 10
-	expectedMax := page*10 + 10
-
-	if !useCache || page == 0 {
-		if resultLen > 10 {
-			return result[:10], true
-		}
-		return result, false
-	} else {
-		if resultLen > expectedMax {
-			return result[expectedMin:expectedMax], true
-		} else {
-			return result[min(expectedMin, resultLen):], false
-		}
-	}
-}
+// GameFlagsLegend 說明 FormatGameFlags 顯示的遊玩狀態與願望清單符號。
+const GameFlagsLegend = "✅: 已完成 🎮: 遊玩中 ⏸️: 擱置 🗑️: 棄坑 ❤️: 願望清單"
 
 // 產生顯示圖片，會檢查白名單來判斷要不要顯示
 func GenerateImage(i *discordgo.InteractionCreate, url string) *discordgo.MessageEmbedImage {
 	var image *discordgo.MessageEmbedImage
 	if i.GuildID != "" {
 		// guild
-		if _, ok := store.GuildDiscordAllowList[i.GuildID]; ok {
+		if _, ok := store.DiscordAllowList[i.GuildID]; ok {
 			image = &discordgo.MessageEmbedImage{
 				URL: url,
 			}
@@ -82,7 +35,7 @@ func GenerateImage(i *discordgo.InteractionCreate, url string) *discordgo.Messag
 	} else {
 		// DM
 		userID := utils.GetUserID(i)
-		if _, ok := store.GuildDiscordAllowList[userID]; ok {
+		if _, ok := store.DiscordAllowList[userID]; ok {
 			image = &discordgo.MessageEmbedImage{
 				URL: url,
 			}

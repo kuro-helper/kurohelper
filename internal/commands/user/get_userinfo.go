@@ -23,6 +23,8 @@ import (
 type UserInfo struct {
 	User              kurohelperdb.User
 	UserGames         []kurohelperdb.UserGame
+	CompletedCount    int
+	WishCount         int
 	BrandStatistics   []kurohelperdb.BrandCount
 	VoiceActorRanking string
 	Avatar            string
@@ -30,41 +32,14 @@ type UserInfo struct {
 
 type GetUserinfo struct{}
 
-const userInfoCommandName = "個人資料"
-
-func selectedUserDiscordID(i *discordgo.InteractionCreate) (string, bool) {
-	for _, opt := range i.ApplicationCommandData().Options {
-		if opt.Name != "user" {
-			continue
-		}
-		id, ok := opt.Value.(string)
-		if !ok {
-			return "", false
-		}
-		id = strings.TrimSpace(id)
-		if id == "" {
-			return "", false
-		}
-		return id, true
-	}
-	return "", false
-}
-
-func filterDisplayUserGames(userGames []kurohelperdb.UserGame) []kurohelperdb.UserGame {
-	filtered := make([]kurohelperdb.UserGame, 0, len(userGames))
-	for _, item := range userGames {
-		// Empty shell row: status=0 and no marks.
-		if item.Status == 0 && !item.BlackListMark && !item.WishListMark {
-			continue
-		}
-		filtered = append(filtered, item)
-	}
-	return filtered
-}
+const (
+	userInfoCommandName  = "個人資料"
+	userInfoItemsPerPage = 5
+)
 
 func (g *GetUserinfo) Definition() *discordgo.ApplicationCommand {
 	return &discordgo.ApplicationCommand{
-		Name:        "個人資料",
+		Name:        userInfoCommandName,
 		Description: "取得個人資料",
 		Options: []*discordgo.ApplicationCommandOption{
 			{
@@ -82,187 +57,141 @@ func (g *GetUserinfo) Handler(s *discordgo.Session, i *discordgo.InteractionCrea
 }
 
 func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
-	// 長時間查詢
+	responseType := discordgo.InteractionResponseDeferredChannelMessageWithSource
+	if cid != nil {
+		responseType = discordgo.InteractionResponseDeferredMessageUpdate
+	}
+	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{Type: responseType}); err != nil {
+		slog.Error("個人資料延遲回應失敗", "guildID", i.GuildID, "responseType", responseType)
+		return
+	}
+
+	page, actionsRow, err := resolveUserInfoPage(s, i, cid)
+	if err != nil {
+		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		return
+	}
+	utils.WebhookEditRespond(s, i, buildUserInfoComponents(page, actionsRow))
+}
+
+func resolveUserInfoPage(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) (userInfoPage, *discordgo.ActionsRow, error) {
 	if cid == nil {
-		s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
+		info, err := loadUserInfo(s, i)
+		if err != nil {
+			return userInfoPage{}, nil, err
+		}
+		var cacheID string
+		if len(info.UserGames) > userInfoItemsPerPage {
+			cacheID = uuid.NewString()
+			cache.UserInfoCache.Set(cacheID, info)
+		}
+		return paginateUserInfo(info, 1, cacheID)
+	}
+
+	if cid.GetBehaviorID() != utils.PageBehavior {
+		return userInfoPage{}, nil, kurohelpererrors.ErrCIDBehaviorMismatch
+	}
+	pageCID, err := cid.ToPageCIDV2()
+	if err != nil {
+		return userInfoPage{}, nil, kurohelpererrors.ErrCIDBehaviorMismatch
+	}
+	info, err := cachedUserInfo(pageCID.CacheID)
+	if err != nil {
+		return userInfoPage{}, nil, err
+	}
+	return paginateUserInfo(info, pageCID.Value, pageCID.CacheID)
+}
+
+// userInfoPage 是首頁與翻頁共用的顯示內容，頁碼和按鈕由呼叫端處理。
+type userInfoPage struct {
+	title, createdAt, avatar    string
+	titles, brands, voiceActors string
+	gameHeader                  string
+	games                       []userInfoGame
+}
+
+type userInfoGame struct {
+	text, coverURL string
+}
+
+func paginateUserInfo(info UserInfo, currentPage int, cacheID string) (userInfoPage, *discordgo.ActionsRow, error) {
+	total := len(info.UserGames)
+	totalPages := max(1, (total+userInfoItemsPerPage-1)/userInfoItemsPerPage)
+	if currentPage < 1 {
+		currentPage = 1
+	}
+	if currentPage > totalPages {
+		currentPage = totalPages
+	}
+
+	start := (currentPage - 1) * userInfoItemsPerPage
+	end := min(start+userInfoItemsPerPage, total)
+	page := buildUserInfoPage(info, info.UserGames[start:end], start+1)
+	if totalPages == 1 {
+		return page, nil, nil
+	}
+
+	row, err := utils.MakeChangePageComponent(userInfoCommandName, "", currentPage, totalPages, cacheID)
+	return page, row, err
+}
+
+func buildUserInfoPage(info UserInfo, games []kurohelperdb.UserGame, startNo int) userInfoPage {
+	items := make([]userInfoGame, 0, len(games))
+	for idx := range games {
+		items = append(items, userInfoGame{
+			text:     formatUserGameLine(startNo+idx, &games[idx]),
+			coverURL: userGameCoverURL(games[idx].GameErogs),
 		})
 	}
 
-	var messageComponent []discordgo.MessageComponent
-	var user kurohelperdb.User
-	var voiceActorRanking string
-	var brandStatistics []kurohelperdb.BrandCount
-	var completedCount int
-	var wishCount int
-	var avatar string
-	listUserGames := make([]string, 0, 10)
-
-	if cid != nil {
-		if cid.GetBehaviorID() != utils.PageBehavior {
-			utils.HandleError(kurohelpererrors.ErrCIDBehaviorMismatch, s, i)
-			return
-		}
-		pageCID, err := cid.ToPageCIDV2()
-		if err != nil {
-			utils.HandleError(err, s, i)
-			return
-		}
-
-		cacheValue, err := cache.UserInfoCache.Get(pageCID.CacheID)
-		if err != nil {
-			utils.HandleError(err, s, i)
-			return
-		}
-		userInfo := cacheValue.(UserInfo)
-		filteredUserGames := filterDisplayUserGames(userInfo.UserGames)
-
-		for _, item := range filteredUserGames {
-			if item.Status == kurohelperdb.UserGameStatusFinished {
-				completedCount++
-			}
-			if item.WishListMark {
-				wishCount++
-			}
-		}
-		user = userInfo.User
-		brandStatistics = userInfo.BrandStatistics
-		voiceActorRanking = userInfo.VoiceActorRanking
-		avatar = userInfo.Avatar
-
-		// 取得資料頁
-		pageIndex := pageCID.Value
-
-		var hasMore bool
-		pageGames, tmpMore := commands.PaginationR(filteredUserGames, pageIndex, true)
-		if tmpMore {
-			hasMore = true
-		}
-
-		if hasMore {
-			if pageIndex == 0 {
-				messageComponent = []discordgo.MessageComponent{
-					discordgo.Button{
-						Label:    "▶️",
-						Style:    discordgo.PrimaryButton,
-						CustomID: utils.MakePageCIDV2(userInfoCommandName, "", 1, pageCID.CacheID, false),
-					},
-				}
-			} else {
-				messageComponent = []discordgo.MessageComponent{
-					discordgo.Button{
-						Label:    "◀️",
-						Style:    discordgo.PrimaryButton,
-						CustomID: utils.MakePageCIDV2(userInfoCommandName, "", pageIndex-1, pageCID.CacheID, false),
-					},
-				}
-				messageComponent = append(messageComponent, discordgo.Button{
-					Label:    "▶️",
-					Style:    discordgo.PrimaryButton,
-					CustomID: utils.MakePageCIDV2(userInfoCommandName, "", pageIndex+1, pageCID.CacheID, false),
-				})
-			}
-		} else {
-			messageComponent = []discordgo.MessageComponent{
-				discordgo.Button{
-					Label:    "◀️",
-					Style:    discordgo.PrimaryButton,
-					CustomID: utils.MakePageCIDV2(userInfoCommandName, "", pageIndex-1, pageCID.CacheID, false),
-				},
-			}
-		}
-
-		startNo := pageIndex*10 + 1
-		for i, ug := range pageGames {
-			if i == 10 {
-				break
-			}
-
-			listUserGames = append(listUserGames, formatUserGameLine(startNo+i, &ug))
-		}
-	} else {
-		requesterID := utils.GetUserID(i)
-		targetDiscordID := requesterID
-
-		if selectedID, ok := selectedUserDiscordID(i); ok {
-			targetDiscordID = selectedID
-		}
-
-		// User資料
-		userTmp, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, targetDiscordID)
-		if err != nil {
-			utils.HandleError(err, s, i)
-			return
-		}
-		user = userTmp
-
-		if targetDiscordID != requesterID && user.PrivateGameData {
-			utils.HandleError(kurohelpererrors.ErrPrivateGameData, s, i)
-			return
-		}
-
-		// 取得使用者照片
-		avatarURL := discordgo.EndpointDefaultUserAvatar(0)
-		if discordUser, err := s.User(targetDiscordID); err == nil {
-			avatarURL = utils.GetAvatarURL(discordUser)
-		}
-		avatar = avatarURL
-
-		// UserGame資料（單一列表）
-		userGames, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, targetDiscordID)
-		if err != nil {
-			utils.HandleError(err, s, i)
-			return
-		}
-		userGames = filterDisplayUserGames(userGames)
-		for _, item := range userGames {
-			if item.Status == kurohelperdb.UserGameStatusFinished {
-				completedCount++
-			}
-			if item.WishListMark {
-				wishCount++
-			}
-		}
-
-		// Brand資料統計
-		brandStatistics, err = kurohelperdb.GetUserHasPlayedBrandCount(targetDiscordID)
-		if err != nil {
-			utils.HandleError(err, s, i)
-			return
-		}
-
-		voiceActorRanking = loadVoiceActorRanking(userGames)
-
-		// 處理翻頁
-		if len(userGames) > 10 {
-			userInfo := UserInfo{
-				User:              user,
-				UserGames:         userGames,
-				BrandStatistics:   brandStatistics,
-				VoiceActorRanking: voiceActorRanking,
-				Avatar:            avatarURL,
-			}
-
-			idStr := uuid.New().String()
-			cache.UserInfoCache.Set(idStr, userInfo)
-
-			messageComponent = []discordgo.MessageComponent{
-				discordgo.Button{
-					Label:    "▶️",
-					Style:    discordgo.PrimaryButton,
-					CustomID: utils.MakePageCIDV2(userInfoCommandName, "", 1, idStr, false),
-				},
-			}
-		}
-
-		for i, ug := range userGames {
-			if i == 10 {
-				break
-			}
-			listUserGames = append(listUserGames, formatUserGameLine(i+1, &ug))
-		}
+	return userInfoPage{
+		title:       info.User.Name + " 的個人資料",
+		createdAt:   info.User.CreatedAt.Local().Format("2006-01-02"),
+		avatar:      info.Avatar,
+		titles:      formatUserTitles(info.User.Titles),
+		brands:      formatUserBrands(info.BrandStatistics),
+		voiceActors: info.VoiceActorRanking,
+		gameHeader:  fmt.Sprintf("遊戲列表（✅ 已玩 %d / ❤️ 收藏 %d）", info.CompletedCount, info.WishCount),
+		games:       items,
 	}
+}
 
+func buildUserInfoComponents(page userInfoPage, actionsRow *discordgo.ActionsRow) []discordgo.MessageComponent {
+	color := 0xB481BB
+	divider := true
+	content := []discordgo.MessageComponent{
+		discordgo.Section{
+			Components: []discordgo.MessageComponent{
+				discordgo.TextDisplay{Content: "## " + page.title + "\n資料建檔日期：" + page.createdAt},
+			},
+			Accessory: &discordgo.Thumbnail{Media: discordgo.UnfurledMediaItem{URL: page.avatar}},
+		},
+		discordgo.Separator{Divider: &divider},
+		discordgo.TextDisplay{Content: "### 稱號\n" + page.titles},
+		discordgo.TextDisplay{Content: "### 玩過最多（公司品牌）\n" + page.brands},
+		discordgo.TextDisplay{Content: "### 接觸最多聲優\n" + page.voiceActors},
+		discordgo.Separator{Divider: &divider},
+		discordgo.TextDisplay{Content: "### " + page.gameHeader},
+		discordgo.TextDisplay{Content: commands.GameFlagsLegend},
+	}
+	if len(page.games) == 0 {
+		content = append(content, discordgo.TextDisplay{Content: "**無資料**"})
+	}
+	for _, game := range page.games {
+		content = append(content, discordgo.Section{
+			Components: []discordgo.MessageComponent{discordgo.TextDisplay{Content: game.text}},
+			Accessory:  &discordgo.Thumbnail{Media: discordgo.UnfurledMediaItem{URL: game.coverURL}},
+		})
+	}
+	if actionsRow != nil {
+		content = append(content, actionsRow)
+	}
+	return []discordgo.MessageComponent{
+		discordgo.Container{AccentColor: &color, Components: content},
+	}
+}
+
+func formatUserBrands(brandStatistics []kurohelperdb.BrandCount) string {
 	// 依遊玩數量分星級（相同數量的公司合併在同一行），最多顯示 5 個星級
 	listData := make([]string, 0, 5)
 	tier := 0
@@ -285,54 +214,100 @@ func (g *GetUserinfo) HandleComponent(s *discordgo.Session, i *discordgo.Interac
 	if len(listData) == 0 {
 		listData = append(listData, "**無資料**")
 	}
-	if len(listUserGames) == 0 {
-		listUserGames = append(listUserGames, "**無資料**")
+	return strings.Join(listData, "\n")
+}
+
+func loadUserInfo(s *discordgo.Session, i *discordgo.InteractionCreate) (UserInfo, error) {
+	requesterID := utils.GetUserID(i)
+	targetID, ok := selectedUserDiscordID(i)
+	if !ok {
+		targetID = requesterID
 	}
 
-	titles, err := kurohelperdb.GetTitlesByUserID(kurohelperdb.Dbs, user.ID)
+	user, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, targetID)
 	if err != nil {
-		utils.HandleError(err, s, i)
-		return
+		return UserInfo{}, err
+	}
+	if targetID != requesterID && user.PrivateGameData {
+		return UserInfo{}, kurohelpererrors.ErrPrivateGameData
 	}
 
-	embed := &discordgo.MessageEmbed{
-		Title:       fmt.Sprintf("**%s 的個人資料**", user.Name),
-		Color:       0xB481BB,
-		Description: fmt.Sprintf("資料建檔日期: %s", user.CreatedAt.Local().Format("2006-01-02")),
-		Thumbnail: &discordgo.MessageEmbedThumbnail{
-			URL: avatar,
-		},
-		Fields: []*discordgo.MessageEmbedField{
-			{
-				Name:   "稱號",
-				Value:  formatUserTitles(titles),
-				Inline: false,
-			},
-			{
-				Name:   "玩過最多(公司品牌)",
-				Value:  strings.Join(listData, "\n"),
-				Inline: false,
-			},
-			{
-				Name:   "接觸最多聲優",
-				Value:  voiceActorRanking,
-				Inline: false,
-			},
-			{
-				Name:   fmt.Sprintf("遊戲列表（✅ 已玩 %d / ❤️ 收藏 %d）", completedCount, wishCount),
-				Value:  strings.Join(listUserGames, "\n"),
-				Inline: false,
-			},
-		},
+	games, err := kurohelperdb.GetUserGameByDiscordID(kurohelperdb.Dbs, targetID)
+	if err != nil {
+		return UserInfo{}, err
+	}
+	brands, err := kurohelperdb.GetUserHasPlayedBrandCount(targetID)
+	if err != nil {
+		return UserInfo{}, err
+	}
+	user.Titles, err = kurohelperdb.GetTitlesByUserID(kurohelperdb.Dbs, user.ID)
+	if err != nil {
+		return UserInfo{}, err
 	}
 
-	actionsRow := utils.MakeActionsRow(messageComponent)
-
-	if cid == nil {
-		utils.InteractionEmbedRespond(s, i, embed, actionsRow, true)
-	} else {
-		utils.EditEmbedRespond(s, i, embed, actionsRow)
+	avatar := discordgo.EndpointDefaultUserAvatar(0)
+	if discordUser, err := s.User(targetID); err == nil {
+		avatar = utils.GetAvatarURL(discordUser)
 	}
+
+	displayGames, completed, wishes := summarizeUserGames(games)
+	return UserInfo{
+		User:              user,
+		UserGames:         displayGames,
+		CompletedCount:    completed,
+		WishCount:         wishes,
+		BrandStatistics:   brands,
+		VoiceActorRanking: loadVoiceActorRanking(displayGames),
+		Avatar:            avatar,
+	}, nil
+}
+
+func summarizeUserGames(games []kurohelperdb.UserGame) ([]kurohelperdb.UserGame, int, int) {
+	filtered := make([]kurohelperdb.UserGame, 0, len(games))
+	var completed, wishes int
+	for _, game := range games {
+		if game.Status == kurohelperdb.UserGameStatusNone && !game.BlackListMark && !game.WishListMark {
+			continue
+		}
+		filtered = append(filtered, game)
+		if game.Status == kurohelperdb.UserGameStatusFinished {
+			completed++
+		}
+		if game.WishListMark {
+			wishes++
+		}
+	}
+	return filtered, completed, wishes
+}
+
+func selectedUserDiscordID(i *discordgo.InteractionCreate) (string, bool) {
+	for _, opt := range i.ApplicationCommandData().Options {
+		if opt.Name != "user" {
+			continue
+		}
+		id, ok := opt.Value.(string)
+		if !ok {
+			return "", false
+		}
+		id = strings.TrimSpace(id)
+		if id == "" {
+			return "", false
+		}
+		return id, true
+	}
+	return "", false
+}
+
+func cachedUserInfo(cacheID string) (UserInfo, error) {
+	value, err := cache.UserInfoCache.Get(cacheID)
+	if err != nil {
+		return UserInfo{}, err
+	}
+	info, ok := value.(UserInfo)
+	if !ok {
+		return UserInfo{}, kurohelperservice.ErrCacheLost
+	}
+	return info, nil
 }
 
 func loadVoiceActorRanking(userGames []kurohelperdb.UserGame) string {
@@ -417,23 +392,38 @@ func formatUserTitles(titles []kurohelperdb.Title) string {
 	return strings.Join(lines, "\n")
 }
 
-func getUserGameRecordTime(ug *kurohelperdb.UserGame) string {
-	if ug.FinishedDate != nil {
-		return ug.FinishedDate.Local().Format("2006-01-02")
+func userGameCoverURL(game *kurohelperdb.GameErogs) string {
+	if game != nil {
+		for _, url := range []string{game.Image, game.GameImageURL} {
+			if kurohelperservice.IsValidURL(url) {
+				return strings.TrimSpace(url)
+			}
+		}
 	}
-	return ""
+	return commands.PlaceholderImageURL
 }
 
 func formatUserGameLine(index int, ug *kurohelperdb.UserGame) string {
-	flags := commands.FormatGameFlags(ug.Status, ug.WishListMark)
-	line := fmt.Sprintf("%d. **%s**", index, ug.GameErogs.Name)
-	if flags != "" {
-		line += " **|** " + flags
+	title := "未知遊戲"
+	if game := ug.GameErogs; game != nil {
+		if name := strings.TrimSpace(game.Name); name != "" {
+			title = name
+		}
+		if game.BrandErogs != nil {
+			if brand := strings.TrimSpace(game.BrandErogs.Name); brand != "" {
+				title += " | " + brand
+			}
+		}
 	}
 
-	t := getUserGameRecordTime(ug)
-	if t != "" {
-		line += "  ⏱️" + t
+	lines := []string{fmt.Sprintf("**%d. %s**", index, title)}
+	if flags := commands.FormatGameFlags(ug.Status, ug.WishListMark); flags != "" {
+		lines = append(lines, flags)
 	}
-	return line
+	finishedDate := "無"
+	if ug.FinishedDate != nil && !ug.FinishedDate.IsZero() {
+		finishedDate = ug.FinishedDate.Local().Format("2006-01-02")
+	}
+	lines = append(lines, "完成日期："+finishedDate)
+	return strings.Join(lines, "\n")
 }

@@ -32,8 +32,6 @@ func HandleError(err error, s *discordgo.Session, i *discordgo.InteractionCreate
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("該使用者已開啟隱私遊戲資料，無法查看"), nil, true)
 	case errors.Is(err, kurohelperservice.ErrBangumiCharacterListSearchNotSupported):
 		InteractionEmbedRespond(s, i, MakeErrorEmbedMsg("目前不支援對Bangumi使用角色列表搜尋"), nil, true)
-	case errors.Is(err, kurohelpererror.ErrCIDGetParameterFailed):
-		fallthrough
 	case errors.Is(err, kurohelperservice.ErrCacheLost):
 		EditEmbedRespond(s, i, MakeErrorEmbedMsg("快取過期，請重新查詢"), nil)
 	case errors.Is(err, kurohelperservice.ErrStatusCodeAbnormal):
