@@ -363,11 +363,11 @@ func vndbSearchCharacterWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.I
 	userID := utils.GetUserID(i)
 	if thumbnailURL != "" {
 		if i.GuildID != "" {
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				thumbnailURL = ""
 			}
 		} else {
-			if _, ok := store.GuildDiscordAllowList[userID]; !ok {
+			if _, ok := store.DiscordAllowList[userID]; !ok {
 				thumbnailURL = ""
 			}
 		}
@@ -500,11 +500,11 @@ func bangumiSearchCharacter(s *discordgo.Session, i *discordgo.InteractionCreate
 	userID := utils.GetUserID(i)
 	if thumbnailURL != "" {
 		if i.GuildID != "" {
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				thumbnailURL = ""
 			}
 		} else {
-			if _, ok := store.GuildDiscordAllowList[userID]; !ok {
+			if _, ok := store.DiscordAllowList[userID]; !ok {
 				thumbnailURL = ""
 			}
 		}

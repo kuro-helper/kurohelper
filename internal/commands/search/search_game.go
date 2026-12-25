@@ -367,12 +367,12 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		// 檢查是否允許顯示圖片
 		if i.GuildID != "" {
 			// guild
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				imageURL = ""
 			}
 		} else {
 			// DM
-			if _, ok := store.GuildDiscordAllowList[discordID]; !ok {
+			if _, ok := store.DiscordAllowList[discordID]; !ok {
 				imageURL = ""
 			}
 		}
@@ -840,12 +840,12 @@ func vndbSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Intera
 	if strings.TrimSpace(thumbnailURL) != "" {
 		if i.GuildID != "" {
 			// guild
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				thumbnailURL = ""
 			}
 		} else {
 			// DM
-			if _, ok := store.GuildDiscordAllowList[userID]; !ok {
+			if _, ok := store.DiscordAllowList[userID]; !ok {
 				thumbnailURL = ""
 			}
 		}

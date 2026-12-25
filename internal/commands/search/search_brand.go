@@ -394,13 +394,13 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		// 檢查是否允許顯示圖片
 		if i.GuildID != "" {
 			// guild
-			if _, ok := store.GuildDiscordAllowList[i.GuildID]; !ok {
+			if _, ok := store.DiscordAllowList[i.GuildID]; !ok {
 				imageURL = ""
 			}
 		} else {
 			// DM
 			userID := utils.GetUserID(i)
-			if _, ok := store.GuildDiscordAllowList[userID]; !ok {
+			if _, ok := store.DiscordAllowList[userID]; !ok {
 				imageURL = ""
 			}
 		}

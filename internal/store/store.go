@@ -8,10 +8,8 @@ import (
 )
 
 var (
-	GuildDiscordAllowList = make(map[string]struct{})
-	DmDiscordAllowList    = make(map[string]struct{})
-
-	UserStore = make(map[string]struct{})
+	DiscordAllowList = make(map[string]struct{})
+	UserStore        = make(map[string]struct{})
 )
 
 func InitAllowList() {
@@ -29,10 +27,10 @@ func InitAllowList() {
 
 	// 存進快取
 	for _, g := range guildDiscordAllowList {
-		GuildDiscordAllowList[g.ID] = struct{}{}
+		DiscordAllowList[g.ID] = struct{}{}
 	}
 	for _, d := range dmDiscordAllowList {
-		GuildDiscordAllowList[d.ID] = struct{}{}
+		DiscordAllowList[d.ID] = struct{}{}
 	}
 }
 
