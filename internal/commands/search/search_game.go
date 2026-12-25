@@ -350,7 +350,7 @@ func erogsSearchGameWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 	if seiyaURL != "" {
 		rank += "  " + fmt.Sprintf("[誠也攻略](%s)", seiyaURL)
 	}
-	erogsURL := "https://erogamescape.dyndns.org/~ap2/ero/toukei_kaiseki/game.php?game=" + fmt.Sprint(res.ID)
+	erogsURL := "https://erogamescape.org/~ap2/ero/toukei_kaiseki/game.php?game=" + fmt.Sprint(res.ID)
 	rank += "  " + fmt.Sprintf("[批評空間](%s)", erogsURL)
 	if res.VndbId != "" {
 		vndbURL := "https://vndb.org/" + res.VndbId
