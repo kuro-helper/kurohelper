@@ -2,7 +2,7 @@ package executor
 
 import (
 	"kurohelper/internal/cache"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
 
 	"github.com/bwmarrin/discordgo"
 )
@@ -18,7 +18,7 @@ import (
 func ChangePage[T any](
 	s *discordgo.Session,
 	i *discordgo.InteractionCreate,
-	pageCID *utils.PageCIDV2,
+	pageCID *discord.PageCIDV2,
 	store *cache.CacheStoreV2[T],
 	builder func(T, int, string) ([]discordgo.MessageComponent, error),
 ) {
@@ -29,21 +29,21 @@ func ChangePage[T any](
 
 	cidCacheValue, err := cache.CIDV2Store.Get(pageCID.CacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	cacheValue, err := store.Get(cidCacheValue)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	components, err := builder(cacheValue, pageCID.Value, pageCID.CacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
-	utils.WebhookEditRespond(s, i, components)
+	discord.WebhookEditRespond(s, i, components)
 }

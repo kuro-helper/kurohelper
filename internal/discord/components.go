@@ -1,8 +1,9 @@
-package utils
+package discord
 
 import (
 	"errors"
 	"fmt"
+	"kurohelper"
 	"strings"
 
 	"github.com/bwmarrin/discordgo"
@@ -164,5 +165,5 @@ func normalizeSelectMenuLabel(label string) string {
 	if label == "" {
 		return "未命名"
 	}
-	return TruncateRunes(label, maxLabelLength)
+	return kurohelper.TruncateRunes(label, maxLabelLength)
 }

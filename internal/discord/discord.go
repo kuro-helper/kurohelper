@@ -1,4 +1,4 @@
-package utils
+package discord
 
 import (
 	"log/slog"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	kurohelpererrors "kurohelper/internal/errors"
+	"kurohelper"
 )
 
 // handle interaction command common respond
@@ -110,13 +110,13 @@ func GetOptions(i *discordgo.InteractionCreate, name string) (string, error) {
 		if v.Name == name {
 			value, ok := v.Value.(string) // type assertion
 			if !ok {
-				return "", kurohelpererrors.ErrOptionTranslateFail
+				return "", kurohelper.ErrOptionTranslateFail
 			} else {
 				return value, nil
 			}
 		}
 	}
-	return "", kurohelpererrors.ErrOptionNotFound
+	return "", kurohelper.ErrOptionNotFound
 }
 
 // Use discordgo.MessageComponent slice to make ActionsRow

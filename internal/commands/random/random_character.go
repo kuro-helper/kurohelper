@@ -3,9 +3,10 @@ package random
 import (
 	"errors"
 	"fmt"
+	"kurohelper"
 	"kurohelper/internal/commands"
-	kurohelpererrors "kurohelper/internal/errors"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 	"log/slog"
 	"sort"
 	"strconv"
@@ -48,9 +49,9 @@ func (r *RandomCharacter) Handler(s *discordgo.Session, i *discordgo.Interaction
 	s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredChannelMessageWithSource,
 	})
-	opt, err := utils.GetOptions(i, "隨機角色的身分")
-	if err != nil && errors.Is(err, kurohelpererrors.ErrOptionTranslateFail) {
-		utils.HandleError(err, s, i)
+	opt, err := discord.GetOptions(i, "隨機角色的身分")
+	if err != nil && errors.Is(err, kurohelper.ErrOptionTranslateFail) {
+		executor.HandleError(err, s, i)
 		return
 	}
 	vndbRandomCharacter(s, i, opt)
@@ -59,7 +60,7 @@ func (r *RandomCharacter) Handler(s *discordgo.Session, i *discordgo.Interaction
 func vndbRandomCharacter(s *discordgo.Session, i *discordgo.InteractionCreate, opt string) {
 	res, err := vndb.GetRandomCharacter(opt)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 	nameData := res.Name
@@ -203,5 +204,5 @@ func vndbRandomCharacter(s *discordgo.Session, i *discordgo.InteractionCreate, o
 			},
 		},
 	}
-	utils.InteractionEmbedRespond(s, i, embed, nil, true)
+	discord.InteractionEmbedRespond(s, i, embed, nil, true)
 }

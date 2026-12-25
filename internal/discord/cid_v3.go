@@ -1,4 +1,4 @@
-package cid
+package discord
 
 import "fmt"
 

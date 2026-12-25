@@ -7,8 +7,8 @@ import (
 	"github.com/google/uuid"
 
 	"kurohelper/internal/cache"
-	"kurohelper/internal/cid"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 	kurohelperdb "kurohelperservice/db"
 )
 
@@ -29,10 +29,10 @@ func (p *Preference) Definition() *discordgo.ApplicationCommand {
 }
 
 func (p *Preference) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	userID := utils.GetUserID(i)
+	userID := discord.GetUserID(i)
 	user, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, userID)
 	if err != nil {
-		utils.InteractionRespond(s, i, "查無此帳號")
+		discord.InteractionRespond(s, i, "查無此帳號")
 		return
 	}
 
@@ -62,7 +62,7 @@ func (p *Preference) Handler(s *discordgo.Session, i *discordgo.InteractionCreat
 		Accessory: discordgo.Button{
 			Label:    privateGameDataButtonLabel,
 			Style:    privateGameDataButtonStyle,
-			CustomID: cid.MakeCIDV3(preferenceCommandName, cacheID),
+			CustomID: discord.MakeCIDV3(preferenceCommandName, cacheID),
 		},
 	}
 
@@ -75,7 +75,7 @@ func (p *Preference) Handler(s *discordgo.Session, i *discordgo.InteractionCreat
 	}
 	if discordUser != nil {
 		userSection.Accessory = &discordgo.Thumbnail{
-			Media: discordgo.UnfurledMediaItem{URL: utils.GetAvatarURL(discordUser)},
+			Media: discordgo.UnfurledMediaItem{URL: discord.GetAvatarURL(discordUser)},
 		}
 	}
 
@@ -100,7 +100,7 @@ func (p *Preference) Handler(s *discordgo.Session, i *discordgo.InteractionCreat
 			Components: components,
 		},
 	}); err != nil {
-		utils.InteractionRespond(s, i, "該功能目前異常，請稍後再嘗試")
+		discord.InteractionRespond(s, i, "該功能目前異常，請稍後再嘗試")
 	}
 }
 
@@ -108,36 +108,36 @@ func (p *Preference) HandleComponentV2(s *discordgo.Session, i *discordgo.Intera
 	if err := s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseDeferredMessageUpdate,
 	}); err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	cacheValue, err := cache.CIDV3Store.Get(uuid)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
 	cacheData, ok := cacheValue.(PreferenceCache)
 	if !ok {
-		utils.HandleErrorV2(fmt.Errorf("preference cache data type mismatch"), s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(fmt.Errorf("preference cache data type mismatch"), s, i, discord.WebhookEditRespond)
 		return
 	}
 
-	currentDiscordID := utils.GetUserID(i)
+	currentDiscordID := discord.GetUserID(i)
 	if cacheData.DiscordID != currentDiscordID {
-		utils.HandleErrorV2(fmt.Errorf("only the original user can update preference"), s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(fmt.Errorf("only the original user can update preference"), s, i, discord.WebhookEditRespond)
 		return
 	}
 
 	nextPrivateGameData := !cacheData.PrivateGameData
 	if err := kurohelperdb.UpdateUserPrivateGameDataByDiscordID(kurohelperdb.Dbs, cacheData.DiscordID, nextPrivateGameData); err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
 	successColor := 0x7BA23F
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			AccentColor: &successColor,
 			Components: []discordgo.MessageComponent{

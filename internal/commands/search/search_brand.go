@@ -8,13 +8,12 @@ import (
 	"strconv"
 	"strings"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
-	common "kurohelper/internal/executor"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	"kurohelperservice"
 	kurohelperdb "kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
@@ -73,17 +72,17 @@ func (sb *SearchBrand) Handler(s *discordgo.Session, i *discordgo.InteractionCre
 }
 
 // 查詢公司品牌Handler(新版API)
-func (sb *SearchBrand) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (sb *SearchBrand) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
-		optDB, err := utils.GetOptions(i, "查詢資料庫選項")
-		if err != nil && errors.Is(err, kurohelperrerrors.ErrOptionTranslateFail) {
-			utils.HandleError(err, s, i)
+		optDB, err := discord.GetOptions(i, "查詢資料庫選項")
+		if err != nil && errors.Is(err, kurohelper.ErrOptionTranslateFail) {
+			executor.HandleError(err, s, i)
 			return
 		}
 		switch optDB {
 		case "1":
-			common.SearchList(s, i, cache.VndbBrandStore, "vndb查詢公司品牌", func() (*vndb.ProducerSearchResponse, error) {
-				keyword, err := utils.GetOptions(i, "keyword")
+			executor.SearchList(s, i, cache.VndbBrandStore, "vndb查詢公司品牌", func() (*vndb.ProducerSearchResponse, error) {
+				keyword, err := discord.GetOptions(i, "keyword")
 				if err != nil {
 					return nil, err
 				}
@@ -98,32 +97,32 @@ func (sb *SearchBrand) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 	} else {
 		// 選擇不同行為的進入點
 		switch (switchMode{cid.GetRouteKey(), cid.GetBehaviorID()}) {
-		case switchMode{searchBrandVNDBRouteKey, utils.PageBehavior}:
+		case switchMode{searchBrandVNDBRouteKey, discord.PageBehavior}:
 			vndbSearchBrandWithCIDV2(s, i, cid)
-		case switchMode{searchBrandVNDBRouteKey, utils.SelectMenuBehavior}:
+		case switchMode{searchBrandVNDBRouteKey, discord.SelectMenuBehavior}:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			vndbSearchBrandWithSelectMenuCIDV2(s, i, cid)
-		case switchMode{searchBrandVNDBRouteKey, utils.BackToHomeBehavior}:
-			common.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.VndbBrandStore, buildSearchBrandComponents)
-		case switchMode{searchBrandErogsRouteKey, utils.PageBehavior}:
+		case switchMode{searchBrandVNDBRouteKey, discord.BackToHomeBehavior}:
+			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.VndbBrandStore, buildSearchBrandComponents)
+		case switchMode{searchBrandErogsRouteKey, discord.PageBehavior}:
 			erogsSearchBrandWithCIDV2(s, i, cid)
-		case switchMode{searchBrandErogsRouteKey, utils.SelectMenuBehavior}:
+		case switchMode{searchBrandErogsRouteKey, discord.SelectMenuBehavior}:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchGameWithSelectMenuCIDV2(s, i, cid, searchBrandCommandName, searchBrandErogsRouteKey)
-		case switchMode{searchBrandErogsRouteKey, utils.BackToHomeBehavior}:
-			common.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsBrandStore, func(cacheValue *erogs.Brand, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-				statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+		case switchMode{searchBrandErogsRouteKey, discord.BackToHomeBehavior}:
+			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsBrandStore, func(cacheValue *erogs.Brand, page int, cacheID string) ([]discordgo.MessageComponent, error) {
+				statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 				if err != nil {
 					return nil, err
 				}
 				return buildSearchBrandErogsComponents(cacheValue, page, cacheID, statusMap, inWishMap)
 			})
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -145,13 +144,13 @@ func (sb *SearchBrand) Autocomplete(s *discordgo.Session, i *discordgo.Interacti
 }
 
 // vndbSearchBrandWithCIDV2 查詢公司品牌(有CID版本)，目前只有翻頁事件
-func vndbSearchBrandWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func vndbSearchBrandWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
-	common.ChangePage(s, i, pageCID, cache.VndbBrandStore, buildSearchBrandComponents)
+	executor.ChangePage(s, i, pageCID, cache.VndbBrandStore, buildSearchBrandComponents)
 }
 
 // 產生查詢公司品牌的Components
@@ -173,7 +172,7 @@ func buildSearchBrandComponents(res *vndb.ProducerSearchResponse, currentPage in
 	end := min(start+searchBrandItemsPerPage, totalItems)
 	pagedResults := res.Vn.Results[start:end]
 
-	brandMenuItems := []utils.SelectMenuItem{}
+	brandMenuItems := []discord.SelectMenuItem{}
 
 	// 產生遊戲組件
 	for idx, item := range pagedResults {
@@ -213,17 +212,17 @@ func buildSearchBrandComponents(res *vndb.ProducerSearchResponse, currentPage in
 			})
 		}
 
-		brandMenuItems = append(brandMenuItems, utils.SelectMenuItem{
+		brandMenuItems = append(brandMenuItems, discord.SelectMenuItem{
 			Title: title,
 			ID:    item.ID,
 		})
 	}
 
 	// 產生選單組件
-	selectMenuComponents := utils.MakeSelectMenuComponent(brandMenuItems, searchBrandCommandName, searchBrandVNDBRouteKey, cacheID, "選擇遊戲查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(brandMenuItems, searchBrandCommandName, searchBrandVNDBRouteKey, cacheID, "選擇遊戲查看詳細")
 
 	// 產生翻頁組件
-	pageComponents, err := utils.MakeChangePageComponent(searchBrandCommandName, searchBrandVNDBRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchBrandCommandName, searchBrandVNDBRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	} else {
@@ -243,9 +242,9 @@ func buildSearchBrandComponents(res *vndb.ProducerSearchResponse, currentPage in
 	}, nil
 }
 
-func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
-	if cid.GetBehaviorID() != utils.SelectMenuBehavior {
-		utils.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, utils.InteractionRespondEditComplex)
+func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
+	if cid.GetBehaviorID() != discord.SelectMenuBehavior {
+		executor.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
@@ -253,11 +252,11 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 
 	// 檢查 CID 快取是否存在
 	if _, err := cache.CIDV2Store.Get(selectMenuCID.CacheID); err != nil {
-		utils.HandleErrorV2(kurohelperservice.ErrCacheLost, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(kurohelperservice.ErrCacheLost, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -275,7 +274,7 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 
 			res, err = vndb.GetVNByFuzzy(selectMenuCID.Value)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
@@ -283,7 +282,7 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 			cache.VndbGameStore.Set(selectMenuCID.Value, res)
 
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -399,7 +398,7 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 			}
 		} else {
 			// DM
-			userID := utils.GetUserID(i)
+			userID := discord.GetUserID(i)
 			if _, ok := store.DiscordAllowList[userID]; !ok {
 				imageURL = ""
 			}
@@ -474,7 +473,7 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		discordgo.Separator{Divider: &divider},
 		section,
 		discordgo.Separator{Divider: &divider},
-		utils.MakeBackToHomeComponent(searchBrandCommandName, searchBrandVNDBRouteKey, selectMenuCID.CacheID),
+		discord.MakeBackToHomeComponent(searchBrandCommandName, searchBrandVNDBRouteKey, selectMenuCID.CacheID),
 	}
 
 	components := []discordgo.MessageComponent{
@@ -484,20 +483,20 @@ func vndbSearchBrandWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inter
 		},
 	}
 
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 // 批評空間
 
 func erogsSearchBrandV2(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	common.SearchList(s, i, cache.ErogsBrandStore, "erogs查詢公司品牌", func() (*erogs.Brand, error) {
-		keyword, err := utils.GetOptions(i, "keyword")
+	executor.SearchList(s, i, cache.ErogsBrandStore, "erogs查詢公司品牌", func() (*erogs.Brand, error) {
+		keyword, err := discord.GetOptions(i, "keyword")
 		if err != nil {
 			return nil, err
 		}
 		return erogs.SearchBrandByKeyword([]string{keyword})
 	}, func(cacheValue *erogs.Brand, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-		statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+		statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 		if err != nil {
 			return nil, err
 		}
@@ -505,14 +504,14 @@ func erogsSearchBrandV2(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	})
 }
 
-func erogsSearchBrandWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchBrandWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
-	common.ChangePage(s, i, pageCID, cache.ErogsBrandStore, func(cacheValue *erogs.Brand, page int, cacheID string) ([]discordgo.MessageComponent, error) {
-		statusMap, inWishMap, err := commands.LoadGameStateMaps(utils.GetUserID(i))
+	executor.ChangePage(s, i, pageCID, cache.ErogsBrandStore, func(cacheValue *erogs.Brand, page int, cacheID string) ([]discordgo.MessageComponent, error) {
+		statusMap, inWishMap, err := commands.LoadGameStateMaps(discord.GetUserID(i))
 		if err != nil {
 			return nil, err
 		}
@@ -561,7 +560,7 @@ func buildSearchBrandErogsComponents(res *erogs.Brand, currentPage int, cacheID 
 	end := min(start+searchBrandItemsPerPage, totalItems)
 	pagedResults := res.GameList[start:end]
 
-	brandMenuItems := []utils.SelectMenuItem{}
+	brandMenuItems := []discord.SelectMenuItem{}
 
 	// 產生遊戲組件
 	for idx, item := range pagedResults {
@@ -592,17 +591,17 @@ func buildSearchBrandErogsComponents(res *erogs.Brand, currentPage int, cacheID 
 			},
 		})
 
-		brandMenuItems = append(brandMenuItems, utils.SelectMenuItem{
+		brandMenuItems = append(brandMenuItems, discord.SelectMenuItem{
 			Title: item.GameName + " (" + item.Category + ")",
 			ID:    "e" + strconv.Itoa(item.ID),
 		})
 	}
 
 	// 產生選單組件
-	selectMenuComponents := utils.MakeSelectMenuComponent(brandMenuItems, searchBrandCommandName, searchBrandErogsRouteKey, cacheID, "選擇遊戲查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(brandMenuItems, searchBrandCommandName, searchBrandErogsRouteKey, cacheID, "選擇遊戲查看詳細")
 
 	// 產生翻頁組件
-	pageComponents, err := utils.MakeChangePageComponent(searchBrandCommandName, searchBrandErogsRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchBrandCommandName, searchBrandErogsRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	} else {

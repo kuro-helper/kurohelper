@@ -9,11 +9,11 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelperrerrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
-	"kurohelper/internal/utils"
 
 	"kurohelperservice"
 	"kurohelperservice/provider/erogs"
@@ -49,10 +49,10 @@ func (sm *SearchMusic) Handler(s *discordgo.Session, i *discordgo.InteractionCre
 }
 
 // 查詢音樂指令入口
-func (sm *SearchMusic) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (sm *SearchMusic) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
 		executor.SearchList(s, i, cache.ErogsMusicListStore, "erogs查詢音樂列表", func() ([]erogs.MusicList, error) {
-			keyword, err := utils.GetOptions(i, "keyword")
+			keyword, err := discord.GetOptions(i, "keyword")
 			if err != nil {
 				return nil, err
 			}
@@ -60,17 +60,17 @@ func (sm *SearchMusic) HandleComponent(s *discordgo.Session, i *discordgo.Intera
 		}, buildSearchMusicComponents)
 	} else {
 		switch cid.GetBehaviorID() {
-		case utils.PageBehavior:
+		case discord.PageBehavior:
 			erogsSearchMusicListWithCIDV2(s, i, cid)
-		case utils.SelectMenuBehavior:
+		case discord.SelectMenuBehavior:
 			s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseDeferredMessageUpdate,
 			})
 			erogsSearchMusicWithSelectMenuCIDV2(s, i, cid, searchMusicCommandName, searchMusicRouteKey)
-		case utils.BackToHomeBehavior:
+		case discord.BackToHomeBehavior:
 			executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.ErogsMusicListStore, buildSearchMusicComponents)
 		default:
-			utils.HandleErrorV2(kurohelperrerrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 		}
 	}
 }
@@ -91,25 +91,25 @@ func (sm *SearchMusic) Autocomplete(s *discordgo.Session, i *discordgo.Interacti
 }
 
 // 查詢音樂列表(有CID版本)
-func erogsSearchMusicListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func erogsSearchMusicListWithCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	pageCID, err := cid.ToPageCIDV2()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 	executor.ChangePage(s, i, pageCID, cache.ErogsMusicListStore, buildSearchMusicComponents)
 }
 
 // 查詢指定音樂(有CID版本)；backHomeCommandName/backHomeRouteKey 用於「返回」鈕對應的路由
-func erogsSearchMusicWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2, backHomeCommandName, backHomeRouteKey string) {
-	if cid.GetBehaviorID() != utils.SelectMenuBehavior {
-		utils.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, utils.InteractionRespondEditComplex)
+func erogsSearchMusicWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2, backHomeCommandName, backHomeRouteKey string) {
+	if cid.GetBehaviorID() != discord.SelectMenuBehavior {
+		executor.HandleErrorV2(errors.New("handlers: cid behavior id error"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	selectMenuCID := cid.ToSelectMenuCIDV2()
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{
@@ -128,20 +128,20 @@ func erogsSearchMusicWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inte
 			cleanStr = strings.TrimPrefix(cleanStr, "e")
 			erogsID, err := strconv.Atoi(cleanStr)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
 			res, err = erogs.SearchMusicByID(erogsID)
 			if err != nil {
-				utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+				executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 				return
 			}
 
 			cache.ErogsMusicStore.Set(selectMenuCID.Value, res)
 
 		} else {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 	}
@@ -233,9 +233,9 @@ func erogsSearchMusicWithSelectMenuCIDV2(s *discordgo.Session, i *discordgo.Inte
 		discordgo.Separator{Divider: &divider},
 	}
 
-	containerComponents = append(containerComponents, utils.MakeBackToHomeComponent(backHomeCommandName, backHomeRouteKey, selectMenuCID.CacheID))
+	containerComponents = append(containerComponents, discord.MakeBackToHomeComponent(backHomeCommandName, backHomeRouteKey, selectMenuCID.CacheID))
 
-	utils.InteractionRespondEditComplex(s, i, []discordgo.MessageComponent{
+	discord.InteractionRespondEditComplex(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			AccentColor: &searchMusicColor,
 			Components:  containerComponents,
@@ -261,7 +261,7 @@ func buildSearchMusicComponents(res []erogs.MusicList, currentPage int, cacheID 
 	end := min(start+searchGameListItemsPerPage, totalItems)
 	pagedResults := (res)[start:end]
 
-	gameMenuItems := []utils.SelectMenuItem{}
+	gameMenuItems := []discord.SelectMenuItem{}
 
 	// 產生遊戲列表組件
 	for idx, r := range pagedResults {
@@ -308,17 +308,17 @@ func buildSearchMusicComponents(res []erogs.MusicList, currentPage int, cacheID 
 			},
 		})
 
-		gameMenuItems = append(gameMenuItems, utils.SelectMenuItem{
+		gameMenuItems = append(gameMenuItems, discord.SelectMenuItem{
 			Title: r.Name + category,
 			ID:    "e" + strconv.Itoa(r.ID),
 		})
 	}
 
 	// 產生選單組件
-	selectMenuComponents := utils.MakeSelectMenuComponent(gameMenuItems, searchMusicCommandName, searchMusicRouteKey, cacheID, "選擇音樂查看詳細")
+	selectMenuComponents := discord.MakeSelectMenuComponent(gameMenuItems, searchMusicCommandName, searchMusicRouteKey, cacheID, "選擇音樂查看詳細")
 
 	// 產生翻頁組件
-	pageComponents, err := utils.MakeChangePageComponent(searchMusicCommandName, searchMusicRouteKey, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(searchMusicCommandName, searchMusicRouteKey, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}

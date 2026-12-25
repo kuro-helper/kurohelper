@@ -4,7 +4,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"kurohelper/internal/cache"
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
 	"log/slog"
 
 	"github.com/bwmarrin/discordgo"
@@ -28,9 +28,9 @@ func SearchList[T any](
 	searcher func() (T, error),
 	builder func(T, int, string) ([]discordgo.MessageComponent, error),
 ) {
-	keyword, err := utils.GetOptions(i, "keyword")
+	keyword, err := discord.GetOptions(i, "keyword")
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondV2)
+		HandleErrorV2(err, s, i, discord.InteractionRespondV2)
 		return
 	}
 
@@ -48,10 +48,10 @@ func SearchList[T any](
 		// 快取存在，直接使用，不需要延遲傳送
 		components, err := builder(cacheValue, 1, idStr)
 		if err != nil {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondV2)
+			HandleErrorV2(err, s, i, discord.InteractionRespondV2)
 			return
 		}
-		utils.InteractionRespondV2(s, i, components)
+		discord.InteractionRespondV2(s, i, components)
 		return
 	}
 
@@ -65,7 +65,7 @@ func SearchList[T any](
 
 	res, err := searcher()
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
@@ -77,9 +77,9 @@ func SearchList[T any](
 
 	components, err := builder(res, 1, idStr)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
-	utils.WebhookEditRespond(s, i, components)
+	discord.WebhookEditRespond(s, i, components)
 }

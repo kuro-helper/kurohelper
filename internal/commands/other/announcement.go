@@ -6,11 +6,11 @@ import (
 	"strconv"
 	"strings"
 
+	"kurohelper"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/commands"
-	kurohelpererrors "kurohelper/internal/errors"
+	"kurohelper/internal/discord"
 	"kurohelper/internal/executor"
-	"kurohelper/internal/utils"
 	kurohelperdb "kurohelperservice/db"
 
 	"github.com/bwmarrin/discordgo"
@@ -39,29 +39,29 @@ func (a *Announcement) Handler(s *discordgo.Session, i *discordgo.InteractionCre
 	a.HandleComponent(s, i, nil)
 }
 
-func (a *Announcement) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func (a *Announcement) HandleComponent(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	if cid == nil {
 		respondAnnouncementList(s, i)
 		return
 	}
 
 	switch cid.GetBehaviorID() {
-	case utils.PageBehavior:
+	case discord.PageBehavior:
 		pageCID, err := cid.ToPageCIDV2()
 		if err != nil {
-			utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+			executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 			return
 		}
 		executor.ChangePage(s, i, pageCID, cache.AnnouncementListStore, buildAnnouncementListComponents)
-	case utils.SelectMenuBehavior:
+	case discord.SelectMenuBehavior:
 		_ = s.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 			Type: discordgo.InteractionResponseDeferredMessageUpdate,
 		})
 		respondAnnouncementDetail(s, i, cid)
-	case utils.BackToHomeBehavior:
+	case discord.BackToHomeBehavior:
 		executor.BackToHome(s, i, cid.ToBackToHomeCIDV2(), cache.AnnouncementListStore, buildAnnouncementListComponents)
 	default:
-		utils.HandleErrorV2(kurohelpererrors.ErrCIDBehaviorMismatch, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(kurohelper.ErrCIDBehaviorMismatch, s, i, discord.InteractionRespondEditComplex)
 	}
 }
 
@@ -74,7 +74,7 @@ func respondAnnouncementList(s *discordgo.Session, i *discordgo.InteractionCreat
 
 	list, err := kurohelperdb.GetAllAnnouncements(kurohelperdb.Dbs)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
 
@@ -84,21 +84,21 @@ func respondAnnouncementList(s *discordgo.Session, i *discordgo.InteractionCreat
 
 	components, err := buildAnnouncementListComponents(list, 1, cacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.WebhookEditRespond)
+		executor.HandleErrorV2(err, s, i, discord.WebhookEditRespond)
 		return
 	}
-	utils.WebhookEditRespond(s, i, components)
+	discord.WebhookEditRespond(s, i, components)
 }
 
-func respondAnnouncementDetail(s *discordgo.Session, i *discordgo.InteractionCreate, cid *utils.CIDV2) {
+func respondAnnouncementDetail(s *discordgo.Session, i *discordgo.InteractionCreate, cid *discord.CIDV2) {
 	selectMenuCID := cid.ToSelectMenuCIDV2()
 	id, err := strconv.Atoi(selectMenuCID.Value)
 	if err != nil || id <= 0 {
-		utils.HandleErrorV2(fmt.Errorf("announcement: invalid id"), s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(fmt.Errorf("announcement: invalid id"), s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
-	utils.WebhookEditRespond(s, i, []discordgo.MessageComponent{
+	discord.WebhookEditRespond(s, i, []discordgo.MessageComponent{
 		discordgo.Container{
 			Components: []discordgo.MessageComponent{
 				discordgo.TextDisplay{Content: "# ⌛ 正在載入,請稍候..."},
@@ -109,19 +109,19 @@ func respondAnnouncementDetail(s *discordgo.Session, i *discordgo.InteractionCre
 	item, err := announcementFromListCache(selectMenuCID.CacheID, id)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
-			utils.InteractionRespondEditComplex(s, i, utils.MakeErrorComponentV2("找不到該公告（可能已被刪除）"))
+			discord.InteractionRespondEditComplex(s, i, discord.MakeErrorComponentV2("找不到該公告（可能已被刪除）"))
 			return
 		}
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
 
 	components, err := buildAnnouncementDetailComponents(item, selectMenuCID.CacheID)
 	if err != nil {
-		utils.HandleErrorV2(err, s, i, utils.InteractionRespondEditComplex)
+		executor.HandleErrorV2(err, s, i, discord.InteractionRespondEditComplex)
 		return
 	}
-	utils.InteractionRespondEditComplex(s, i, components)
+	discord.InteractionRespondEditComplex(s, i, components)
 }
 
 func announcementFromListCache(cacheID string, id int) (kurohelperdb.Announcement, error) {
@@ -171,7 +171,7 @@ func buildAnnouncementListComponents(list []kurohelperdb.Announcement, currentPa
 		discordgo.Separator{Divider: &divider},
 	}
 
-	menuItems := make([]utils.SelectMenuItem, 0, len(shown))
+	menuItems := make([]discord.SelectMenuItem, 0, len(shown))
 	for idx, item := range shown {
 		itemContent := fmt.Sprintf("**%d. [%s]** %s\n📅 %s",
 			start+idx+1,
@@ -193,20 +193,20 @@ func buildAnnouncementListComponents(list []kurohelperdb.Announcement, currentPa
 			},
 		})
 
-		menuItems = append(menuItems, utils.SelectMenuItem{
+		menuItems = append(menuItems, discord.SelectMenuItem{
 			Title: fmt.Sprintf("[%s] %s", item.Category, item.Title),
 			ID:    strconv.Itoa(item.ID),
 		})
 	}
 
-	pageComponents, err := utils.MakeChangePageComponent(announcementCommandName, announcementListRoute, currentPage, totalPages, cacheID)
+	pageComponents, err := discord.MakeChangePageComponent(announcementCommandName, announcementListRoute, currentPage, totalPages, cacheID)
 	if err != nil {
 		return nil, err
 	}
 
 	containerComponents = append(containerComponents,
 		discordgo.Separator{Divider: &divider},
-		utils.MakeSelectMenuComponent(
+		discord.MakeSelectMenuComponent(
 			menuItems,
 			announcementCommandName,
 			announcementListRoute,
@@ -225,7 +225,7 @@ func buildAnnouncementListComponents(list []kurohelperdb.Announcement, currentPa
 }
 
 func buildAnnouncementDetailComponents(item kurohelperdb.Announcement, cacheID string) ([]discordgo.MessageComponent, error) {
-	content := utils.TruncateRunes(strings.TrimSpace(item.Content), 3500)
+	content := kurohelper.TruncateRunes(strings.TrimSpace(item.Content), 3500)
 
 	fullContent := fmt.Sprintf("**分類**\n%s\n\n**發布日期**\n%s\n\n**內容**\n%s",
 		item.Category,
@@ -265,7 +265,7 @@ func buildAnnouncementDetailComponents(item kurohelperdb.Announcement, cacheID s
 
 	containerComponents = append(containerComponents,
 		discordgo.Separator{Divider: &divider},
-		utils.MakeBackToHomeComponent(announcementCommandName, announcementListRoute, cacheID),
+		discord.MakeBackToHomeComponent(announcementCommandName, announcementListRoute, cacheID),
 	)
 
 	return []discordgo.MessageComponent{

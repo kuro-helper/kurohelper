@@ -24,6 +24,9 @@ var (
 	CIDV3Store = NewCacheStoreV2[any](time.Hour)
 )
 
+// default
+var cacheLostTime = 4 * time.Hour
+
 // 批評空間快取
 var (
 	// 使用關鍵字Base64作為鍵
@@ -99,6 +102,10 @@ func NewCacheStoreV2[T any](expireTime time.Duration) *CacheStoreV2[T] {
 		data:       make(map[string]*CacheV2[T]),
 		expireTime: expireTime,
 	}
+}
+
+func InitCacheLostTime(hours int) {
+	cacheLostTime = time.Duration(hours) * time.Hour
 }
 
 // Set 設定快取

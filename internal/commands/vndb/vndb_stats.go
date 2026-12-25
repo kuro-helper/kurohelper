@@ -5,7 +5,8 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 	"kurohelperservice/provider/vndb"
 )
 
@@ -21,7 +22,7 @@ func (v *VNDBStats) Definition() *discordgo.ApplicationCommand {
 func (v *VNDBStats) Handler(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	r, err := vndb.GetStats()
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -61,5 +62,5 @@ func (v *VNDBStats) Handler(s *discordgo.Session, i *discordgo.InteractionCreate
 			},
 		},
 	}
-	utils.InteractionEmbedRespond(s, i, embed, nil, false)
+	discord.InteractionEmbedRespond(s, i, embed, nil, false)
 }

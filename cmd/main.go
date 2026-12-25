@@ -13,10 +13,10 @@ import (
 	"github.com/lmittmann/tint"
 	slogmulti "github.com/samber/slog-multi"
 
+	"kurohelper"
 	"kurohelper/internal/bot"
 	"kurohelper/internal/cache"
 	"kurohelper/internal/store"
-	"kurohelper/internal/utils"
 	service "kurohelperservice"
 	"kurohelperservice/db"
 	"kurohelperservice/provider/erogs"
@@ -84,7 +84,7 @@ func main() {
 	// 使用者快取初始化
 	store.InitUser()
 	// 初始化快取時間
-	cache.InitCacheLostTime(utils.GetEnvInt("COMMAND_CACHE_LOST_HOURS", 4))
+	cache.InitCacheLostTime(kurohelper.GetEnvInt("COMMAND_CACHE_LOST_HOURS", 4))
 	// Seiya初始化
 	seiya.InitSeiyaCorrespond()
 	err := seiya.Init()
@@ -93,7 +93,7 @@ func main() {
 		os.Exit(1)
 	}
 	// erogs init
-	erogs.InitRateLimit(time.Duration(utils.GetEnvInt("EROGS_RATE_LIMIT_RESET_TIME", 10)))
+	erogs.InitRateLimit(time.Duration(kurohelper.GetEnvInt("EROGS_RATE_LIMIT_RESET_TIME", 10)))
 	erogs.InitErogsGameAutoComplete(os.Getenv("EROGS_GAME_AUTOCOMPLETE_FILE"))
 	erogs.InitErogsBrandAutoComplete(os.Getenv("EROGS_BRAND_AUTOCOMPLETE_FILE"))
 	erogs.InitErogsMusicAutoComplete(os.Getenv("EROGS_MUSIC_AUTOCOMPLETE_FILE"))
@@ -110,7 +110,7 @@ func main() {
 
 	// 掛載自動清除快取job
 	stopChan := make(chan struct{})
-	go cache.CleanCacheJob(time.Duration(utils.GetEnvInt("COMMAND_CLEAN_CACHE_JOB_HOURS", 12)), stopChan)
+	go cache.CleanCacheJob(time.Duration(kurohelper.GetEnvInt("COMMAND_CLEAN_CACHE_JOB_HOURS", 12)), stopChan)
 
 	token := os.Getenv("BOT_TOKEN")
 	kuroHelper, err := discordgo.New("Bot " + token)

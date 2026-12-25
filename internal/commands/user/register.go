@@ -11,7 +11,8 @@ import (
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 
-	"kurohelper/internal/utils"
+	"kurohelper/internal/discord"
+	"kurohelper/internal/executor"
 
 	kurohelperdb "kurohelperservice/db"
 )
@@ -33,20 +34,20 @@ func (r *Register) Handler(s *discordgo.Session, i *discordgo.InteractionCreate)
 		},
 	})
 
-	discordID := utils.GetUserID(i)
-	if err := kurohelperdb.EnsureDiscordUser(kurohelperdb.Dbs, discordID, utils.GetUsername(i)); err != nil {
-		utils.HandleError(err, s, i)
+	discordID := discord.GetUserID(i)
+	if err := kurohelperdb.EnsureDiscordUser(kurohelperdb.Dbs, discordID, discord.GetUsername(i)); err != nil {
+		executor.HandleError(err, s, i)
 		return
 	}
 	user, err := kurohelperdb.GetUserByDiscordID(kurohelperdb.Dbs, discordID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	_, err = kurohelperdb.GetUserAuthByUserID(kurohelperdb.Dbs, user.ID)
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
@@ -57,20 +58,20 @@ func (r *Register) Handler(s *discordgo.Session, i *discordgo.InteractionCreate)
 			Color:       0xB481BB,
 			Description: "目前帳號已綁定，不需要再次申辦",
 		}
-		utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+		discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 		return
 	}
 
 	// 虛擬帳號（user）已建立，尚未建立正式帳號（user_auth）：產生註冊連結
 	registerID := uuid.NewString()
 	if err := kurohelperdb.CreateRegisterCache(kurohelperdb.Dbs, registerID, discordID, 30*time.Minute); err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 
 	registerURL, err := buildRegisterURL(registerID)
 	if err != nil {
-		utils.HandleError(err, s, i)
+		executor.HandleError(err, s, i)
 		return
 	}
 	embed := &discordgo.MessageEmbed{
@@ -85,7 +86,7 @@ func (r *Register) Handler(s *discordgo.Session, i *discordgo.InteractionCreate)
 			},
 		},
 	}
-	utils.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
+	discord.InteractionEmbedRespondForSelf(s, i, embed, nil, true)
 }
 
 func buildRegisterURL(registerID string) (string, error) {
